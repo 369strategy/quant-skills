@@ -47,3 +47,15 @@ def test_format_and_pointers(d):
 def test_every_function_is_mentioned():
     docs = {d.name: "".join(f.read_text(encoding="utf-8") for f in [d / "SKILL.md", *d.glob("references/*.md")]) for d in SK}
     missing = [n for n, (s, _) in FN.items() if n not in docs[s]]; print("@ not mentioned in their skill:", missing); assert len(missing) < 15
+
+@pytest.mark.parametrize("d", SK, ids=lambda d: d.name)
+def test_limits_cover_every_method(d):
+    """each skill tells Claude to warn, and its table names every public function of its scripts"""
+    t = (d / "SKILL.md").read_text(encoding="utf-8"); assert t.count("## Limits: warn about these") == 1
+    x = t.split("## Limits: warn about these")[1]; assert "\n## " not in x and "End every answer" in x
+    rows = [[c.strip() for c in l.strip("| ").split("|")] for l in x.splitlines() if l.startswith("|")][2:]; assert len(rows) >= 6 and all(len(r) == 3 and all(r) for r in rows)
+    first = " ".join(r[0] for r in rows); missing = [n for n, (s, _) in FN.items() if s == d.name and not re.search(rf"`{n}[`(]", first)]; assert not missing, missing
+
+def test_limits_name_the_models():
+    x = " ".join((d / "SKILL.md").read_text(encoding="utf-8").split("## Limits: warn about these")[1] for d in SK)
+    for m in ("Kyle", "Glosten-Milgrom", "Roll", "Avellaneda-Stoikov", "Almgren-Chriss", "Obizhaeva-Wang", "Brownian", "poisson", "hawkes", "markov", "stochastic calculus", "stochastic control", "Barra", "garch", "sarimax", "generalized Pareto", "black_scholes", "kelly", "brier"): assert m in x, m

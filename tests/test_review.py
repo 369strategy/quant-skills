@@ -49,7 +49,7 @@ def test_trades(capsys):
         return pd.DataFrame({"pnl": p[a + h, c] - p[a, c] + mu, "entry": a, "exit": a + h, "coin": c})
     for dense in (False, True):
         fp = np.mean([status(V.full_review(8760, trades=one(i, 0, dense)))["luck"] == "OK" for i in range(200)]); print("@ full review, trades with no edge judged real (want under .025), dense", dense, fp); assert fp <= .05
-    r = V.full_review(8760, trades=one(1, 6), by="coin", n_trials=5); t = status(r); assert t["luck"] == "OK" and t["groups"] == "OK" and t["number of tries"] == "OK"; V.show(r); assert "VERDICT" in capsys.readouterr().out
+    r = V.full_review(8760, trades=one(1, 6), by="coin", n_trials=5); t = status(r); assert t["luck"] == "OK" and t["groups"] == "OK" and t["number of tries"] == "OK"; V.show(r); x = capsys.readouterr().out; assert "VERDICT" in x and "LIMITS" in x and any("overlap" in l for l in r["limits"])
     i, how = V.trade_events([0, 2, 10, 11], [5, 3, 12, 20]); assert i.tolist() == [1, 1, 2, 2]
     i, _ = V.trade_events(pd.to_datetime(["2024-01-05", "2024-01-01"]), pd.to_datetime(["2024-01-06", "2024-01-02"])); assert i.tolist() == [2, 1]
     with pytest.raises(ValueError, match="exit"): V.trade_events([5], [4])
