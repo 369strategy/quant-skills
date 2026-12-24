@@ -48,3 +48,19 @@ Turning a probability into a stake: quant-bet-sizing.
 ## A whole distribution
 
 `fc.crps(samples, actual)` to score, `fc.pit_test(samples, actual)` for the width. Most model intervals are too narrow because they ignore parameter error: check that a stated 80% range really held about 80% of outcomes.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `naive`, `seasonal_naive`, `drift`, `historical_mean` | nothing changes | benchmarks, but hard to beat on prices |
+| `sarimax`, `select_sarimax` | linear, stable, constant variance, normal errors | intervals too narrow for returns; breaks at regime changes; prices are hardly forecastable with it |
+| Picking the order by AIC | one winner among many | the winner's fit is flattered: judge it only in `rolling_origin` |
+| `rolling_origin` | data as known then; models chosen before the test | trying many models on the same test is overfitting again |
+| `compare_forecasts` | stable loss difference | small samples rarely separate two models; more accurate is not more profitable |
+| `brier` | same set of questions | cannot be compared across question sets; hides rare disasters |
+| `calibration_test` | a straight line in log-odds; enough outcomes near 0 and 1 | says little at extreme probabilities |
+| `market_weight`, `compare_probabilities` | price and forecast from the same moment; the past edge persists | a late or stale market price makes your model look better than it is |
+| `crps`, `pit_test` | draws from the whole predictive distribution | can pass overall and fail in the tail |
