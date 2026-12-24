@@ -39,3 +39,20 @@ A two-part mixture fitted to returns usually only says "fat tails", not "two reg
 Reading the shape: 0 = thin tail; 0.2-0.4 = typical for returns; 0.5 or more = variance may not exist; 1 or more = expected shortfall does not exist.
 
 EVT knows only the regime it was fitted on. Exchange failure, a halted stock or an oracle error is not in the sample: add those as scenarios by hand.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `fit_distributions`, `gof_bootstrap` | independent draws, one regime | clustered volatility looks like fat tails; best of the list can still be bad |
+| `Mixture`, `fit_mixture` | parts of a chosen shape, random switching | parts may be fat tails and not regimes; tiny parts are unstable |
+| `sum_independent` | independence | far too small a tail when things fall together |
+| `copula_sample` | one dependence pattern, the same up and down | joint crashes too rare with the Gaussian kind; `df` is a guess |
+| `tail_dependence` | few points in the corner | very noisy: give it as a range |
+| `threshold_table`, `decluster` | threshold and run length are choices | the answer moves with them: show two |
+| `tail_risk` (generalized Pareto) | a stable tail; the future resembles the sample | beyond the data it is extrapolation; often wrong by a factor of two at 99.9% |
+| `block_maxima` (GEV) | enough blocks of equal length | wide intervals: 5 years of months are only 60 points |
+| `hill` | a power-law tail; depends on `k` | too heavy a tail for thin-tailed data |
+| All of them | only risks that are in the data | exchange failure, halts, depegs and oracle errors must be added by hand |
