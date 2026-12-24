@@ -1,0 +1,81 @@
+---
+name: quant-paper-trading
+description: "Builds and judges live paper-trading tests: a tested Python engine with ledger, latency and queue-aware fills, stale-feed guard, crash-safe storage and replay, plus analysis of feed health, live-versus-backtest, and when a result counts. Use whenever the user wants to paper trade, forward test, build a bot or recorder, check why live differs from the backtest, or decide whether a strategy is ready for real money."
+---
+
+# Live paper testing
+
+A paper test answers three questions: does the code do what the backtest did, are the fills real, is the edge still there. Usually only the first two can be answered in weeks. Say this at the start.
+
+## Stages
+
+1. **Record** the raw feed to disk with receive time. Everything later depends on it.
+2. **Replay** the strategy on the recording with the same engine.
+3. **Paper** live. `reconcile` against replay daily.
+4. **Real money** only when the user says so in plain words. This skill has no keys, signing or order sending, and must not gain any.
+
+## Build
+
+Copy `scripts/paper_core.py` (standard library only) into the project and start from `assets/example_bot.py`. Read its docstrings for the event format.
+
+```python
+from paper_core import Engine, Ledger, SimVenue, Store
+en = Engine(strategy, Ledger(10_000, {"BTC": "USDC"}), SimVenue(latency=0.2, maker_bp=1.5, taker_bp=4.5),
+            max_age=10, store=Store("paper.db"), needs=["BTC"], max_gross=20_000)
+en.run(feed())
+```
+
+What it already takes care of, so do not rewrite it:
+
+- fills after latency, behind the displayed queue; orders arriving on a stale quote are rejected; cancels can lose the race
+- a silent feed: orders are pulled `max_age` after the last quote, in replay exactly as live
+- P&L split into edge, price, fees, funding and currency, recomputed two ways at every event; a mismatch stops the bot
+- state, fills and orders saved in one transaction; a restart continues exactly. This works only if the strategy keeps **everything** it remembers in `self.state`
+- replay and live run the same code
+
+You still write: the feed adapter with reconnect (send a `tick` event every second or so while it is quiet, so the live process also reacts and saves), funding events at the venue's real interval, USD rates for USDC/USDT, and the strategy.
+
+State these choices, because they move the result: latency is one way and counts for the order and again for the cancel; requote by cancel-wait-place (one order per side) or replace at once (can fill twice); react to quotes only, or also right after a trade (re-quoting at once after being hit puts you in front of the jump: in one trial it doubled the loss); `max_age` from `feed_health` on the quote times, not from a habit.
+
+Before starting, write down in the project: rules, parameters, start date, how long, what counts as pass and fail. Later changes start a new test.
+
+Hosting: put the database on a persistent disk, cap or rotate the recording, alert on free space. A full disk ends a recording silently.
+
+## "I have a recording. Is it worth going on?"
+
+1. `pa.check_events(events)`: holes, bad quotes, trades larger than displayed size. Take `max_age` from its `quotes[sym]["suggested_max_age"]`. If `feed_type` is "timer", stop: the recorded prices are seconds old, and a replay on them proves nothing.
+2. **The market first**: size-weighted `markouts` of all trades (quant-microstructure). Makers negative at every horizon = no quoting rule of this kind will work.
+3. **Replay**: `en.closeout()` for the total with inventory closed, `en.ledger.pnl` for the parts, P&L per dollar traded.
+4. **Your fills**: `markouts` with `-side`, split by `why`. "quote crossed" means run over by a jump.
+5. **Luck**: P&L per block from `en.curve` with `mean_test(blocks, serial=True)` (quant-stat-tests). Blocks much longer than a holding period, 50 or more of them.
+6. **Fragile?** Repeat at zero and double latency. If zero latency loses too, speed is not the problem.
+7. One session is one market mood, and a rule changed after seeing the recording needs a new recording.
+
+## Every day, in this order
+
+Feed, market, bot, fills. P&L last. `references/daily-report.md` has the metrics.
+
+```python
+import os, sys, numpy as np
+np.set_printoptions(legacy="1.25")                    # plain numbers when printing results
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-paper-trading/scripts"))
+import paper_analysis as pa
+pa.feed_health(recv, exchange_ts=exch, seq=seq)
+pa.reconcile(live_fills, replay_fills)                  # match_rate near 1, or find the bug first
+pa.triage(history, today, layer_of)["look_first_at"]    # the first broken layer
+```
+
+Different quote currencies: `pa.cross_venue_gap_bp(price_a, price_b, quote_a_usd, quote_b_usd)`. A gap between a USDT and a USDC market is often just USDT/USDC.
+
+After a restart `en.fills` holds only the new fills: use `en.store.fills()` for reports.
+
+## Is it working?
+
+```python
+pa.live_vs_backtest(live_returns, backtest_returns)     # worse than bad luck explains?
+pa.confidence_sequence(daily_pnl, plan_n=60)["now"]     # may be checked every day
+```
+
+Looking at an ordinary t-test daily and stopping when it is significant gives over 30% false alarms. The confidence sequence allows looking. If its interval contains zero, the answer is "not known yet", whatever the P&L curve looks like. How long is needed: `years_needed` in quant-stat-tests.
+
+Paper is optimistic: no own impact, no rejected orders, no outages at the worst moment. Before money, state the expected gap.
