@@ -72,3 +72,25 @@ A plain t-test on clustered trades often gives 25-30% false alarms instead of 5%
 ## Report
 
 Effect with its interval, number of independent events (not just trades), test used and why, number of things tried. p = 0.04 after 20 variants is nothing.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| Every p-value here | the data come from one stable process | says nothing about a market that changes; past luck and future edge are different questions |
+| `mean_test`, `diff_test` with clusters | clusters are independent of each other | p too small if clusters share a regime; unreliable under about 30 clusters |
+| `mean_test` with `serial=True`, `sharpe_test`, `sharpe_diff_test` | dependence fades within the sample; finite variance | too confident for very slow strategies and for rare huge losses not yet seen |
+| `merge_events` | the gap you choose defines an event | too small a gap makes p too small: show it for two gaps |
+| `group_test`, `volatility_test` | enough independent events in each group | weak with few events; volatility needs blocks of about 100 |
+| `rate_test` | counts wins, not their size | a better win rate can lose more money |
+| `table_test` | finds that two things go together | not which cell, not why |
+| `permutation_test` | the two groups are exchangeable if nothing differs | can also react to different spread or shape, not only to the mean |
+| `correlation_test` | one stable relation | misses curved links; breaks in crashes, when it matters most |
+| `bootstrap_ci` | the sample already contains the bad cases | too narrow for tails, maxima and under about 30 events |
+| `effective_n` | estimated from the same data | noisy itself: a rough guide |
+| `adjust_pvalues` | you list every test that was run | too kind when some are left out; Holm is strict for correlated tests |
+| `years_needed`, `trades_needed`, `min_detectable_mean` | the effect and spread you typed in are true | too short a plan when they come from a lucky backtest |
+| `placebo_pvalue` | the placebo differs only in the thing tested | as good as the placebo, no better |
+| `audit_assumptions`, `false_positive_rate` | a check on this sample | passing does not prove independence |
