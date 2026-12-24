@@ -47,6 +47,22 @@ What the formulas leave out, and you must add: tick size, queue position, fees, 
 
 Shortfall counts the part that never filled. A passive strategy with beautiful fill prices often loses there.
 
-## Limits
+## Scope
 
 These functions compute numbers. This skill never handles keys, signs or sends orders.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `fit_fill_intensity` | fills fall off exponentially with distance, like a Poisson process | wrong near the touch, where queue position decides |
+| `avellaneda_stoikov` (Avellaneda-Stoikov) | Brownian mid, uninformed takers, one asset, a known end time, no tick, queue or fees | spread too narrow when flow is toxic; a small `gamma` lets inventory grow |
+| `glft_quotes` | the same, without an end time | the same, and `adverse` as one average misses the bad minutes |
+| `simulate_quoting` | the model's own world, nobody informed | profit far too high: use it to compare rules only |
+| `maker_edge_bp` | averages of your past fills | a rebate or toxic flow change turns it around |
+| `almgren_chriss` (Almgren-Chriss) | linear impact, constant volatility, no signal, schedule fixed at the start | understates small-order and overstates large-order cost; the schedule is easy to read by others |
+| `obizhaeva_wang`, `transient_cost` (Obizhaeva-Wang) | the book refills at one constant rate, flat depth | first and last blocks too large for a real thin book |
+| `sqrt_impact_bp` | a typical market, `coef` about 1 | order of magnitude: can be off by a factor of two or more in thin coins |
+| `implementation_shortfall` | the decision mid was tradable | noisy per order: judge over many orders |
