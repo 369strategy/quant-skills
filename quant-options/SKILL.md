@@ -35,3 +35,19 @@ Against a prediction market, line up first: same expiry time, same price source,
 Vol trading: `op.delta_hedge(path, K, T, hedge_vol, price_received, cost_bps=2)` over many paths. Rule of thumb for a hedged position: daily P&L is about half gamma times S squared times (realised move squared minus implied variance for the day). Being right on average vol can still lose when the moves come away from the strike.
 
 `op.model_free_vol(strikes, otm_prices, F, T)` is biased down when far strikes are missing; look at `tail_gap`.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `black_scholes`, `implied_vol` | constant volatility, no jumps, free continuous hedging, European exercise | wrong for American exercise near dividends; one vol cannot fit all strikes |
+| Greeks | small moves, vol unchanged | a delta hedge fails in gaps; vol usually moves with the spot |
+| `implied_forward` | European options, calls and puts quoted at the same moment | stale quotes shift the forward and every vol |
+| `check_arbitrage` | mids can be traded | most "arbitrage" is bad data or inside the spread |
+| `fit_smile` (SVI) | smooth curve, one expiry | wings are extrapolated; no check between expiries |
+| `prob_above`, `density` | risk-neutral, after a smooth fit | includes a risk premium: overstates crash odds, not a forecast |
+| `model_free_vol` | strikes reach far enough | too low when far strikes are missing; includes a premium over later realised vol |
+| `delta_hedge` | the path you give, fixed cost | real hedging costs jump exactly when you must trade |
+| Coin-settled crypto options | not covered by these formulas | delta and P&L are different: convert first |
