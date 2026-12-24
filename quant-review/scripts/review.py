@@ -56,7 +56,7 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
     tuned_until: last date used to choose rules. stated: {"check name": "reason"} for a check that does
     not apply, e.g. {"survivorship": "BTC and ETH only, fixed before the test"}; shown as STATED.
 
-    Returns verdict, table (check, status, finding) and not_checked. FAIL = a flaw that breaks the
+    Returns verdict, table (check, status, finding), not_checked and limits (pass these on). FAIL = a flaw that breaks the
     result. NOT PROVEN = could be luck, market exposure or selection. WARN = look at it."""
     if net is None and trades is None and (weights is None or (returns is None and prices is None)):
         raise ValueError("give net, trades, or weights with returns or prices")
@@ -303,7 +303,17 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
         verdict = "HOLDS on this data; fills, size and the future are still untested"
     if net is not None and len(net) > 30 and net.std() > 0 and net.mean() / net.std() * k > 4:
         verdict += ". Sharpe above 4: look for the bug before believing it"
-    return {"verdict": verdict, "table": t, "not_checked": t.loc[t.status.isin(["NOT RUN", "ERROR"]), ["check", "finding"]]}
+    limits = ["not tested here: real fills and order size, a crash with everything falling together, other markets, other rebalance days"]
+    yrs = len(net) / periods_per_year if net is not None else np.nan
+    if yrs < 5:
+        limits.append(f"{yrs:.1f} years of data: few kinds of market, so it may not hold in the others")
+    if hold is not None:
+        limits.append("extra return is measured against an equal-weight hold of the assets passed in; momentum, size or carry can still look like skill")
+    if ids is not None:
+        limits.append("trades that do not overlap in time count as independent, even if one market mood drove them all")
+    if n_trials or trial_returns is not None:
+        limits.append("the number of tries is taken on trust; forgotten variants make the result look better than it is")
+    return {"verdict": verdict, "table": t, "limits": limits, "not_checked": t.loc[t.status.isin(["NOT RUN", "ERROR"]), ["check", "finding"]]}
 
 
 def show(result):
@@ -311,4 +321,5 @@ def show(result):
     order = ["FAIL", "NOT PROVEN", "ERROR", "WARN", "NOT RUN", "STATED", "OK"]
     t = result["table"]
     t = t.iloc[np.argsort([order.index(s) for s in t.status], kind="stable")]
-    print("VERDICT:", result["verdict"], *(f"  {s:<10} {c:<18} {f}" for c, s, f in t.itertuples(index=False)), sep="\n")
+    print("VERDICT:", result["verdict"], *(f"  {s:<10} {c:<18} {f}" for c, s, f in t.itertuples(index=False)),
+          "LIMITS:", *(f"  - {x}" for x in result["limits"]), sep="\n")

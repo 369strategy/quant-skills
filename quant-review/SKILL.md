@@ -26,7 +26,7 @@ np.set_printoptions(legacy="1.25")                    # plain numbers when print
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-review/scripts"))
 import review as rv                                   # also finds backtest_checks and stat_tests
 r = rv.full_review(365, net=net, weights=weights, prices=prices, cost_bps=5, signal_fn=signal_fn, membership=membership, trial_returns=trial_returns)
-rv.show(r)                                            # verdict, then every check, problems first
+rv.show(r)                                            # verdict, every check (problems first), then limits
 ```
 
 With only a list of trades: `rv.full_review(365, trades=trades, by=["coin", "weekday"], n_trials=20)`, where trades has `pnl`, `entry`, `exit`. Overlapping trades are grouped into events for you (`rv.trade_events`).
@@ -46,6 +46,8 @@ With only a list of trades: `rv.full_review(365, trades=trades, by=["coin", "wee
 Analysis that is not a strategy (do weekdays differ, does funding predict returns, is A better than B): pick the test in quant-stat-tests, give effect, interval, independent events and number of things tried, then read the Data, Timing and Selection tables of the checklist against the data.
 
 ## Which skill
+
+Using several skills: take the limits from the tables of all of them, and still name at most three.
 
 | Topic | Skill |
 |---|---|
@@ -80,7 +82,22 @@ Verdict: holds / does not hold / not proven / not cleared (what was not checked)
 Why: the one or two findings that decide it, with numbers
 Also found: smaller issues, one line each
 Not checked: ...
+Limits: what these methods assume that may not hold here, and which way that would push the result
 Next: the single most useful step
 ```
 
 A clean result gets said plainly too. Do not invent objections.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `full_review`, `show` | sees only the inputs it was given; not real fills, order size, restated data or wrong timestamps | "holds" means no flaw was found, not that it will make money |
+| Verdict NOT PROVEN | with little data a real edge often fails too | means "not known yet", never "no edge" |
+| Check "against holding" | compares with an equal-weight hold of the assets passed in | momentum, size or carry exposure can still pass as skill: test with `alpha_beta` in quant-factor-risk |
+| `trade_events` | trades that do not overlap in time count as independent | p too small when many trades share one market mood |
+| Check "number of tries" | the count somebody states | too kind whenever abandoned variants are forgotten |
+| Not covered at all | bull, bear, calm and wild markets apart, other rebalance days, other markets, a crash with everything falling together, fading edge | say these were not tested |
+| Cut-offs (5%, 0.95, twice the cost) | conventions | p = 0.049 and p = 0.051 are the same evidence |
