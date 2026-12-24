@@ -45,3 +45,22 @@ Always pass `size`: informed trades are the large ones, and equal weighting can 
 - **Survival check** `mm.max_informed_share(half_spread, jump)`: with a 2 bp half-spread and 10 bp jumps, more than 20% informed takers and you lose.
 
 Quoting and execution: quant-market-making. Arrival clustering (Hawkes): quant-stochastic-models.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `asof`, `markouts` | quotes fresh and on the same clock as trades | a stale mid turns losses into fake spread income |
+| `markouts` of the market | the average maker | your own fills are worse: you are behind in the queue |
+| `classify_trades` | a correct mid before the trade | 15-25% wrong sides, more in fast markets |
+| `roll_spread` (Roll) | independent buys and sells, constant spread, no information | too small when orders come in runs; NaN is not zero |
+| `kyle_equilibrium` (Kyle) | one insider, normal values, one auction | explains direction, not a number to trade on |
+| `kyle_lambda` | linear impact, flow causes price | too high when both react to news; not valid for large orders (impact is concave) |
+| `glosten_milgrom` (Glosten-Milgrom) | two outcomes, one-unit trades, competing makers without inventory cost | spread too small for a real maker; the informed share cannot be observed |
+| `max_informed_share` | one jump size, all informed trades right | a rough survival line, not a forecast |
+| `order_flow_imbalance` | the best level tells the story | explains the same moment well, the next one poorly; hidden and spoofed size mislead |
+| `lead_lag` | comparable clocks | your own network delay looks like a lead; a lead under your latency cannot be traded |
+| `price_discovery` (Hasbrouck share) | same asset, synchronous prices | wide bounds with slow sampling; the busier feed looks like the leader |
+| `hasbrouck_impact` | linear, stable; price does not move flow within a step | too strong with coarse bars |
