@@ -83,3 +83,30 @@ Then per year and per regime. Significance of the final series: `quant-stat-test
 ## Report
 
 First line: believable, not believable, or cannot be told from this data. Then a table: check, result, verdict. Separate the user's rules from choices you made, and do not add rules the user did not ask for. State what was not checked.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| All checks | the past rules still apply | a clean backtest can still lose: fills, crowding and change are outside |
+| `pnl_from_weights` | full fills at the bar price, constant cost, no own impact | too good for large size, thin markets and fast trading |
+| `breakeven_cost_bps` | cost does not depend on size or volatility | too kind in stress, when spreads widen |
+| `versus_holding` | one constant beta to an equal-weight hold | changing exposure or other factors can look like alpha |
+| `performance` | the one path that happened | the worst drawdown is still ahead of you, usually deeper |
+| `survivor_placebo` | invented assets are random walks | can fail a backtest, never clear one |
+| `winners_removed` | uses hindsight against the strategy | pessimistic bound, not an estimate |
+| `audit_universe`, `missing_return_bounds` | the membership list is right; missing returns are a guess | a wrong list passes unseen |
+| `audit_prices` | rules of thumb | misses small errors, flags some real jumps |
+| `lookahead_test` | tests the signal code only | cannot see look-ahead already in the data file |
+| `delay_curve` | whole bars | says nothing about delays inside a bar |
+| `limit_fill` | no queue, no size, bar data | too optimistic for passive orders |
+| `expected_max_sharpe`, `deflated_sharpe` | independent tries, honest count, no autocorrelation | strict for near-copies, too kind if tries are hidden |
+| `pbo` | the variants tried; Sharpe as the goal | low PBO = stable choice, not profit |
+| `reality_check` | every variant is included; dependence shorter than the block | too kind when variants are left out |
+| `walk_forward_splits`, `walk_forward_select` | window lengths are choices too | tuning the windows is overfitting again |
+| `purged_kfold` | label times are right | leaks remain through features built on all data |
+| `shift_placebo` | exposure and turnover stay the same | a strategy that lives from a constant tilt fails although it earned money |
+| `sensitivity` | moves the settings you list | does not test the rule itself or the data |
+| `concentration` | dropping only the best | trend following fails this by design: read with its worst trades |
