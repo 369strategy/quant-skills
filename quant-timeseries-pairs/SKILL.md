@@ -1,0 +1,49 @@
+---
+name: quant-timeseries-pairs
+description: "Time-series analysis for spreads, pairs, basis, funding and volatility: stationarity, cointegration, half-life, variance ratio, structural breaks, regimes, GARCH and range-based volatility. Use when the user asks whether a spread mean-reverts, wants to find or test pairs, a hedge ratio, half-life or z-score, volatility forecasts, autocorrelation, or whether a series changed its behaviour."
+---
+
+# Time series, spreads and volatility
+
+```python
+import os, sys, numpy as np
+np.set_printoptions(legacy="1.25")                    # plain numbers when printing results
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-timeseries-pairs/scripts"))
+import tsa as ts
+```
+
+## Does this spread mean-revert?
+
+1. **Weights fixed in advance** (basis, funding, 1:1, 3x ETF): `ts.stationarity(spread)`.
+   **Hedge ratio estimated**: `ts.cointegration(log_y, log_x)`. Plain ADF on an estimated residual finds "cointegration" far too often, because the regression already made the residual look stationary.
+2. **How fast?** `h = ts.half_life(spread)`. Quote `h["ci"]`, not the point. An upper end of infinity means it may not revert at all: a pure random walk of 500 points shows an OLS half-life around 80.
+   If `h["noisy"]` is true, bounce or stale quotes make it look faster than it is: use `half_life_denoised`.
+3. **Tradable?** A move of one standard deviation must exceed the round-trip cost of all legs, and the half-life must be shorter than the holding you can afford. Entry levels: `ou_bands` in quant-stochastic-models.
+4. **Still the same?** `ts.level_shift(spread)` tests for a break at an unknown date. Funding regimes, index changes and contract rolls all shift the mean.
+5. **Backtest** with `ts.zscore(spread, window=60)` (trailing only), then quant-backtest-validation.
+
+Many pairs: `ts.pairs_scan(log_prices)`. 50 names give 1,225 pairs and about 61 false hits at 5%, hence the correction. Three or more series: `ts.johansen(df)`.
+
+## Trend or reversion in one price?
+
+`ts.variance_ratio(log_price)`. On trade prices a ratio under 1 at lag 2 is usually bid-ask bounce: repeat it on mid prices.
+
+## Volatility
+
+| Need | Call |
+|---|---|
+| Size positions (no look-ahead) | `ts.ewma_vol(returns, halflife=30, periods_per_year=365)` |
+| Best estimate from candles | `ts.ohlc_vol(df, periods_per_year=365, method="rogers_satchell")` for 24/7 markets, `yang_zhang` for stocks |
+| Forecast, persistence, crash asymmetry | `ts.garch(returns, periods_per_year=365, asymmetric=True)` |
+| Which forecast is better | `ts.compare_vol_forecasts(realized_var, f1, f2)` |
+
+GARCH parameters fitted on all data are look-ahead when used in a backtest. For regimes use `ts.regime_probabilities(returns)`, which only looks back; smoothed regime charts from ordinary HMM code do not.
+
+Forecasting the level of a series (SARIMAX and friends): quant-forecasting.
+
+## Traps
+
+- Correlation of price levels means nothing. Correlate returns, or test cointegration of levels.
+- Asynchronous closes (US stocks against 24/7 crypto) create false lead-lag and too-small betas.
+- Resampling without `label="right", closed="right"` puts the future into the bar.
+- Hurst exponents from R/S on short samples do not separate trend from noise. Use the variance ratio.
