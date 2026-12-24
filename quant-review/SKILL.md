@@ -1,0 +1,86 @@
+---
+name: quant-review
+description: "Runs the statistical tests and bias checks (survivorship, look-ahead, overfitting, costs, market exposure, luck) on any strategy, backtest, trade list, paper test or performance claim, and picks which quant-* skill to use. Use whenever trading results or market data are analysed, compared or reported, even if the user does not ask for tests, and when they ask to check, audit or sanity-check a result, 'is this legit?', 'is this strategy good?' or 'what am I missing?'."
+---
+
+# Review quantitative work
+
+Find what would change the decision. Ten small remarks around one fatal flaw hide the flaw.
+
+## Order
+
+1. **Restate the claim** with numbers: what, on which data, over what period, after which costs, out of how many tries. Missing pieces are the first findings.
+2. **Reproduce** the headline number from the raw inputs when code and data are there. A surprising share of reviews ends here.
+3. **Compare with the lazy alternative**: holding the same assets, the market's own price, the naive forecast. "Better than zero" is the wrong question for most claims.
+4. **Walk the chain**: data, look-ahead, fills and costs, number of tries, test used, robustness, conclusion. At a break, stop trusting the number but measure how much that flaw is worth. Checklist: `references/bias-checklist.md`.
+5. **Was the right test used?** `references/choose-the-test.md`. When in doubt measure it with `false_positive_rate` in quant-stat-tests.
+6. **Is the conclusion larger than the evidence?** One coin, one regime, in sample, gross of costs.
+
+## Run every test and bias check in one call
+
+This is the default for any strategy, backtest or trade list, asked for or not. Pass everything there is; each input unlocks checks. Work on a copy, and read someone else's script before running it.
+
+```python
+import os, sys, numpy as np
+np.set_printoptions(legacy="1.25")                    # plain numbers when printing results
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-review/scripts"))
+import review as rv                                   # also finds backtest_checks and stat_tests
+r = rv.full_review(365, net=net, weights=weights, prices=prices, cost_bps=5, signal_fn=signal_fn, membership=membership, trial_returns=trial_returns)
+rv.show(r)                                            # verdict, then every check, problems first
+```
+
+With only a list of trades: `rv.full_review(365, trades=trades, by=["coin", "weekday"], n_trials=20)`, where trades has `pnl`, `entry`, `exit`. Overlapping trades are grouped into events for you (`rv.trade_events`).
+
+| Status | Meaning |
+|---|---|
+| FAIL | a flaw that breaks the result |
+| NOT PROVEN | could be luck, market exposure or selection |
+| WARN | look at it and say what you found |
+| NOT RUN | the input is missing. Get it if it can be got, otherwise report it. Never leave it out |
+| STATED | does not apply, on someone's word: `stated={"survivorship": "BTC and ETH only, fixed before the test"}`. Only for facts the user gave or you checked |
+
+- HOLDS appears only when all essential checks ran. In simulation about 1% of strategies with no edge got it.
+- Never choose inputs to get a better verdict: `n_trials` counts every variant tried, also the abandoned ones. If nobody knows, ask, or show the result for 10 and for 100.
+- It does not cover fills and order size, revised data, or a wrong timestamp in the file. Go through `references/bias-checklist.md` for those.
+
+Analysis that is not a strategy (do weekdays differ, does funding predict returns, is A better than B): pick the test in quant-stat-tests, give effect, interval, independent events and number of things tried, then read the Data, Timing and Selection tables of the checklist against the data.
+
+## Which skill
+
+| Topic | Skill |
+|---|---|
+| Real or luck, sample size, p-values | quant-stat-tests |
+| Backtest bias, overfitting, robustness | quant-backtest-validation |
+| Spreads, pairs, half-life, GARCH, regimes | quant-timeseries-pairs |
+| Signals across assets, alpha/beta, Barra-style risk, book building | quant-factor-risk |
+| Order book, markouts, impact, lead-lag | quant-microstructure |
+| Quoting, execution, new venue, volume farming | quant-market-making |
+| Paths, barriers, Hawkes, Markov, control | quant-stochastic-models |
+| Distributions, crash risk, VaR | quant-distributions-tails |
+| Options, smile, implied probability | quant-options |
+| Predicting, SARIMAX, Brier, beating the market's odds | quant-forecasting |
+| Kelly, stake, leverage, drawdown | quant-bet-sizing |
+| Regression, does X cause Y, event study | quant-regression-causal |
+| Live paper test, recorder, live against backtest | quant-paper-trading |
+
+Common chains: new strategy = backtest-validation, stat-tests, paper-trading, bet-sizing. Prediction market = forecasting, bet-sizing. Market-making bot = microstructure, market-making, paper-trading.
+
+## How to work
+
+- Tests and bias checks need no asking: a number reported without them is unfinished. Changing the strategy, its rules or its settings does.
+- Keep the user's rules exactly as given. Where a rule was silent and you had to choose, list the choice.
+- Use the tested functions rather than writing the formula again. Known traps: a deflated Sharpe without the standard error, ordinary ADF tables on pair residuals, R/S Hurst on price levels.
+- Before trusting a new check, run it on data where you know the answer: pure noise should pass 5% of the time, a planted edge should be found.
+- Too good is a finding. Sharpe above 3 on daily bars, IC above 0.15, win rate above 80%: look for the bug first.
+
+## Verdict
+
+```
+Verdict: holds / does not hold / not proven / not cleared (what was not checked)
+Why: the one or two findings that decide it, with numbers
+Also found: smaller issues, one line each
+Not checked: ...
+Next: the single most useful step
+```
+
+A clean result gets said plainly too. Do not invent objections.
