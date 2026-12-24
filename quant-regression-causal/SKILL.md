@@ -51,3 +51,16 @@ Say in one sentence why X varies. If the answer is "because of things that also 
 ## Report
 
 Estimate, interval, the one assumption it hangs on, and what would break it. Write "is associated with" unless the design earns "causes".
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `regress`, `diagnose` | linear effect, no missing cause, X measured well | robust errors fix the interval, never a wrong coefficient |
+| `joint_test` | the same | says the group matters, not which one, nor that it predicts |
+| `iv_2sls` | the instrument moves Y only through X | cannot be tested; if false, worse than plain regression |
+| `diff_in_diff` | both groups would have moved in parallel; no spill-over | crypto and stocks spill over easily; few units give unreliable errors |
+| `event_study` | date not chosen because of the price; market model still valid | too strong when dates leaked or events cluster; not tradable if the window starts before the news |
+| `granger` | both series respond to nothing else first; stationary | prediction, not cause; a faster data feed looks like a leader |
