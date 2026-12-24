@@ -47,3 +47,22 @@ Forecasting the level of a series (SARIMAX and friends): quant-forecasting.
 - Asynchronous closes (US stocks against 24/7 crypto) create false lead-lag and too-small betas.
 - Resampling without `label="right", closed="right"` puts the future into the bar.
 - Hurst exponents from R/S on short samples do not separate trend from noise. Use the variance ratio.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `stationarity` | one regime, enough history | low power: "not stationary" may be too little data; a break looks like a unit root |
+| `cointegration`, `johansen` | a constant hedge ratio over the whole sample | past cointegration often ends, without notice |
+| `pairs_scan` | corrects only for the pairs scanned here | survivors are still candidates: test them on new data |
+| `half_life` | steady pull at every distance (AR(1)) | too quick with bounce or stale quotes, wrong if the spread has shifted |
+| `variance_ratio` | average over the sample | trend and reversion periods cancel out; bounce looks like reversion |
+| `zscore` | recent mean and spread are the right ones | a "3 sigma" gap may be a new level, and the loss has no limit |
+| `ohlc_vol` | frequent trading, right highs and lows | too low when trading is thin; one bad tick inflates it |
+| `ewma_vol` | tomorrow resembles recent days | late: too low just before a crash, too high after it |
+| `garch` | stable parameters, 1000+ rows, one volatility process | misses jumps and scheduled events; full-sample fit is look-ahead in a backtest |
+| `compare_vol_forecasts` | the realised measure is unbiased | a biased proxy picks the wrong winner |
+| `level_shift` | at most one break | several shifts can hide each other; the date is rough |
+| `regime_probabilities` | a fixed number of regimes, normal within each | labels arrive late, and two regimes may just be fat tails |
