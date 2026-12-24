@@ -79,3 +79,21 @@ pa.confidence_sequence(daily_pnl, plan_n=60)["now"]     # may be checked every d
 Looking at an ordinary t-test daily and stopping when it is significant gives over 30% false alarms. The confidence sequence allows looking. If its interval contains zero, the answer is "not known yet", whatever the P&L curve looks like. How long is needed: `years_needed` in quant-stat-tests.
 
 Paper is optimistic: no own impact, no rejected orders, no outages at the worst moment. Before money, state the expected gap.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| Any paper result | your orders do not move the market | too good, more so with size and in thin books |
+| `SimVenue` | displayed size is the queue; fixed latency; no rejects by rate limit | hidden orders, slow moments and outages are missing: real fills are worse |
+| `Engine`, `Store` | the strategy keeps all it remembers in `state` | otherwise a restart changes behaviour unseen |
+| `Ledger` | mid is the fair value; your USD rates and funding are right | the edge part is flattered by a stale mid; no margin or liquidation |
+| `check_events`, `feed_health` | a look at one recording | a clean feed today says nothing about the next busy hour |
+| `cross_venue_gap_bp` | both prices from the same moment | a delay looks like a gap |
+| `reconcile` | the same engine on both sides | a match proves the code, not that fills are real |
+| `confidence_sequence` | enough observations, stable mean | wide: "not known yet" is the usual answer for weeks |
+| `live_vs_backtest` | the backtest itself was right | with few days nearly everything looks consistent |
+| `triage` | at least 10 normal past days | slow decay becomes the new normal and is not flagged |
+| One test period | one market mood | a quiet month says nothing about a crash |
