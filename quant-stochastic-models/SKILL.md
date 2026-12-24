@@ -43,3 +43,21 @@ For Ito's lemma, drift correction, Girsanov and HJB with worked trading examples
 ## Control problems
 
 Write down state, action, reward and transition, put costs and risk penalties into the reward, discretise, and use `solve_mdp`. Then check that the policy hardly changes on a grid twice as fine. Closed forms exist for quoting and execution (quant-market-making) and betting (quant-bet-sizing); use those first.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `simulate_gbm`, `fit_gbm` (Brownian motion) | constant volatility, no jumps unless added, independent steps | too few extreme days; the drift estimate is mostly noise |
+| `simulate_ou`, `fit_ou` | constant mean and pull, normal shocks | reversion looks too quick; no room for a permanent break |
+| `ou_bands` | the fitted OU is true, cost constant | profit too high; never run without a stop for a broken spread |
+| `touch_probability`, `bridge_touch_probability`, `exit_probabilities` | constant volatility, no gaps | in jumpy markets too low for far levels and somewhat too high for near ones (1-2 daily moves away); too low for all if volatility rises; a stop can fill far beyond its level |
+| `leveraged_return` | continuous rebalancing, no fees or financing | real products lag it, most of all on gap days |
+| `poisson_rate`, `compare_rates` | independent events, constant rate | intervals too narrow: trades and liquidations cluster |
+| `dispersion` | equal bins; one bin length | daily rhythm alone gives a value above 1 |
+| `simulate_hawkes`, `fit_hawkes` | one event type, exponential fading, no inhibition | busy hours or a common cause look like self-excitation; buys triggering sells is not modelled |
+| `markov_chain`, `hitting` | only the current state matters, constant transition odds | wrong when time spent in a state matters; rare transitions are guesses |
+| `solve_mdp` (stochastic control) | your states, rewards and odds are right | optimal for the model, and it exploits every error in it: test the policy on real data |
+| Ito, Girsanov, HJB (stochastic calculus) | continuous paths and trading, no costs | a guide to intuition; hedges and formulas fail across jumps |
