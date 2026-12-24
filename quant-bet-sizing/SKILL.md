@@ -43,3 +43,20 @@ Betting twice Kelly gives zero growth, more than that loses money. Since p is es
 - Losses larger than any in the history are not in `kelly_empirical`. Add a gap or liquidation scenario by hand before levering.
 
 This is arithmetic on the user's inputs, not advice on what to trade.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `kelly_binary`, `kelly_odds` | the true probability is known | over-bets: the estimate is usually too high because the bet looked good |
+| `kelly_uncertain` | the error is random, not a bias | does nothing against overconfidence |
+| `shrunk_probability`, `stake_against_market` | the past weight still holds, the price is fresh | too large when the history is short or from another market |
+| `kelly_outcomes` | a complete list, probabilities that sum to 1 | over-bets when an outcome is missing |
+| `kelly_portfolio` | your scenarios contain the joint crash | over-bets when correlation is taken from calm times |
+| `kelly_empirical` | history shows every size of loss | a ceiling: the worst loss is not in the data |
+| `drawdown_limited` | independent bets, same distribution | the limit is broken more often than stated when losses come in runs |
+| `drawdown_distribution` | the same returns in another order | too mild: a worse market is not in it |
+| `vol_target` | recent volatility predicts the next | largest just before a calm market breaks; adds turnover |
+| Any Kelly size | money can be split freely, no liquidation, reinvesting | with leverage, margin calls end the game before the formula does |
