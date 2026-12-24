@@ -58,3 +58,25 @@ Check the model before trusting it: `fr.bias_statistic(portfolio_returns, foreca
 ## Tail risk
 
 `fr.var_es(r, level=0.99)` and, for a daily VaR forecast, `fr.var_backtest(breaches, level=0.99)`. Beyond 99%, or with clustering, use quant-distributions-tails.
+
+## Limits: warn about these
+
+End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+
+| Method | Assumes or ignores | So the result |
+|---|---|---|
+| `forward_returns` | a trade at the close, any size | too good for illiquid names |
+| `information_coefficient`, `quantile_returns` | equal weight per asset, no costs | a good IC can lose after costs, or sit in names you cannot trade or short |
+| `neutralize` | linear exposure, right factor data | hidden exposure remains |
+| `fama_macbeth` | linear effects, exposures measured without error | noisy exposures pull the slope toward zero |
+| `alpha_beta` | constant beta, and your list of factors | alpha is only what THESE factors miss |
+| `lagged_beta` | delays shorter than the lags given | still too small for very stale prices; noisier than plain beta |
+| `shrunk_betas`, `beta_neutral` | betas stay as estimated | neutral books lose neutrality in a crash, when betas rise together |
+| `covariance` | the past correlation holds | risk too low in a crash; complete rows only, so new assets drop out |
+| `inverse_vol_weights`, `risk_parity_weights` | volatility is the risk | heavy in calm assets that can gap; says nothing about return |
+| `book_risk` | normal days | not the loss on a bad day: use quant-distributions-tails |
+| `var_es`, `var_backtest` | the sample contains the bad days; losses not clustered | too low after calm periods; the test has little power with under about 1,000 days at 99% |
+| `standardize_exposure`, `fit_factor_model`, `exposure_matrix` | your factors, sectors and market caps as known then; 50+ assets | this is the Barra/Axioma method, not their data; missing factors land in specific risk |
+| `factor_covariance`, `specific_variance`, `factor_risk` | slowly changing risk, specific returns unrelated across assets | too low for crowded trades and for portfolios built by an optimiser |
+| `attribute_return` | the model's factors | adds up exactly, also when the factors are the wrong ones |
+| `bias_statistic` | enough periods, stable portfolio | 1.0 on average can hide too low in stress and too high in calm |
