@@ -101,11 +101,11 @@ def compare_forecasts(table, benchmark="naive", horizon=1, step=1, loss="squared
 
 
 # ---------- probabilities ----------
-def brier(p, y, bins=10):
+def brier(p, y, bins=10, conf=0.95):
     """Brier score with skill against always quoting the base rate, and Murphy's split:
     brier ~ reliability (miscalibration, lower better) - resolution (sorting power, higher better)
     + uncertainty (difficulty of the questions). Never compare raw Briers across question sets:
-    0.05 is terrible when 2% of events happen. The table's lo95/hi95 assume independent rows: with
+    0.05 is terrible when 2% of events happen. The table's lo/hi (at `conf`) assume independent rows: with
     several markets per event they are too narrow."""
     p, y = np.asarray(p, float), np.asarray(y, float)
     if ((p < 0) | (p > 1)).any() or not np.isin(y, (0, 1)).all():
@@ -114,8 +114,8 @@ def brier(p, y, bins=10):
     g = pd.DataFrame({"p": p, "y": y}).groupby(pd.qcut(p, bins, duplicates="drop") if len(np.unique(p)) > bins else p, observed=True)
     t = g.agg(forecast=("p", "mean"), happened=("y", "mean"), n=("y", "size"))
     k = (t["happened"] * t["n"]).round()
-    t["lo95"] = np.where(k > 0, stats.beta.ppf(.025, np.maximum(k, 1), t["n"] - k + 1), 0.0)
-    t["hi95"] = np.where(k < t["n"], stats.beta.ppf(.975, k + 1, np.maximum(t["n"] - k, 1)), 1.0)
+    t["lo"] = np.where(k > 0, stats.beta.ppf(.5 - conf / 2, np.maximum(k, 1), t["n"] - k + 1), 0.0)
+    t["hi"] = np.where(k < t["n"], stats.beta.ppf(.5 + conf / 2, k + 1, np.maximum(t["n"] - k, 1)), 1.0)
     q = np.clip(p, 1e-6, 1 - 1e-6)
     unc = base * (1 - base)
     return {"brier": bs, "skill": 1 - bs / unc if unc else np.nan, "log_loss": -np.mean(y * np.log(q) + (1 - y) * np.log(1 - q)),
@@ -131,25 +131,25 @@ def _logit_fit(X, y, offset, clusters):
     return f, int(c.max() + 1)
 
 
-def market_weight(p_model, p_market, y, clusters=None):
+def market_weight(p_model, p_market, y, clusters=None, conf=0.95):
     """How much is the model worth NEXT TO the market? Weight w in logit(p) = w*model +
     (1-w)*market. 0 = nothing beyond the price, 1 = ignore the price, negative = overshoots. Feed
     weight and se to stake_against_market() in quant-bet-sizing. p_market: the MID, not the ask."""
     m, q = (np.clip(np.asarray(v, float), 1e-6, 1 - 1e-6) for v in (p_model, p_market))
     m, q = np.log(m / (1 - m)), np.log(q / (1 - q))
     f, G = _logit_fit((m - q)[:, None], np.asarray(y, float), q, clusters)
-    w, se, k = f.params[0], f.bse[0], stats.t.ppf(.975, G - 1)
+    w, se, k = f.params[0], f.bse[0], stats.t.ppf(.5 + conf / 2, G - 1)
     return {"weight": float(w), "se": float(se), "ci": (float(w - k * se), float(w + k * se)), "p": float(2 * stats.t.sf(abs(w / se), G - 1)), "n_clusters": G}
 
 
-def calibration_test(p, y, clusters=None):
+def calibration_test(p, y, clusters=None, conf=0.95):
     """Logistic recalibration y ~ a + b logit(p): slope < 1 = overconfident, > 1 = too timid,
     a != 0 = biased. p tests both at once (a=0, b=1). recalibrate(p_new) says what a new forecast
     is worth after correcting for the past. clusters: markets that resolve together."""
     p, y = np.clip(np.asarray(p, float), 1e-6, 1 - 1e-6), np.asarray(y, float)
     z = np.log(p / (1 - p))
     f, G = _logit_fit(np.c_[np.ones(len(z)), z], y, None, clusters)
-    d, V, k = f.params - np.array([0.0, 1.0]), f.cov_params(), stats.t.ppf(.975, G - 1)
+    d, V, k = f.params - np.array([0.0, 1.0]), f.cov_params(), stats.t.ppf(.5 + conf / 2, G - 1)
     if clusters is None:
         pv = stats.chi2.sf(max(2 * (f.llf - (y * np.log(p) + (1 - y) * np.log(1 - p)).sum()), 0), 2)
     else:
@@ -162,7 +162,7 @@ def calibration_test(p, y, clusters=None):
     return {"bias": a, "slope": b, "slope_ci": (b - k * f.bse[1], b + k * f.bse[1]), "p": float(pv), "recalibrate": recalibrate, "n_clusters": G}
 
 
-def compare_probabilities(p1, p2, y, clusters=None):
+def compare_probabilities(p1, p2, y, clusters=None, conf=0.95):
     """Is forecaster 1 better than forecaster 2 (say, the market price) on the SAME events? Paired
     Brier difference; negative = 1 is better. clusters: events that resolve together (one match,
     one election night) count as one."""
@@ -172,7 +172,7 @@ def compare_probabilities(p1, p2, y, clusters=None):
     G = c.max() + 1
     s = np.bincount(c, weights=d - d.mean(), minlength=G)
     se = np.sqrt(G / (G - 1) * (s ** 2).sum()) / len(d)
-    t, k = d.mean() / se, stats.t.ppf(.975, G - 1)
+    t, k = d.mean() / se, stats.t.ppf(.5 + conf / 2, G - 1)
     return {"brier_diff": d.mean(), "ci": (d.mean() - k * se, d.mean() + k * se), "t": t, "p": 2 * stats.t.sf(abs(t), G - 1), "n_clusters": int(G)}
 
 

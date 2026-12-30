@@ -1,6 +1,6 @@
 ---
 name: quant-forecasting
-description: "Forecasting and how to judge it: SARIMAX, naive benchmarks, rolling out-of-sample tests, Diebold-Mariano and Clark-West comparisons, Brier score with calibration, CRPS and prediction-interval checks; points to GARCH volatility forecasts. Use when predicting a time series, comparing forecasting models, or scoring probabilities, including whether a model beats market odds on Polymarket, Kalshi or a bookmaker."
+description: "Forecasting and how to judge it: SARIMAX, naive benchmarks, rolling out-of-sample tests, Diebold-Mariano and Clark-West comparisons, Brier score with calibration, CRPS and prediction-interval checks; points to GARCH volatility forecasts. Use when predicting a time series, comparing forecasting models, or scoring probabilities, including whether a model beats the odds of a prediction market or bookmaker."
 ---
 
 # Forecasting
@@ -11,6 +11,8 @@ np.set_printoptions(legacy="1.25")                    # plain numbers when print
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-forecasting/scripts"))
 import forecast as fc
 ```
+
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
 
 ## A number (price, volume, funding, volatility)
 
@@ -49,13 +51,15 @@ fc.market_weight(p_model, p_mid, y, clusters=event_id)  # does the model add any
 
 Turning a probability into a stake: quant-bet-sizing.
 
+**Costs and latency first.** Before calling anything tradable, ask the user which exchange, broker or data feed they use, their fees, median and average spread, order size and latency (where it runs, median and p99 delay). Offer to pull the history, or to build a recorder if there is none, at the frequency they want: `costs-first.md` and `latency-first.md` in `~/.claude/skills/quant-microstructure/references/`.
+
 ## A whole distribution
 
 `fc.crps(samples, actual)` to score, `fc.pit_test(samples, actual)` for the width. Most model intervals are too narrow because they ignore parameter error: check that a stated 80% range really held about 80% of outcomes.
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
