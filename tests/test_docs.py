@@ -87,5 +87,5 @@ def test_readme_matches_the_code():
     for l in re.findall(r"\]\(([^)#]+)\)", t): assert l.startswith("https://") or (ROOT / l).exists(), l
     anchors = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", t, re.M)}
     for a in re.findall(r"\]\(#([^)]+)\)", t): assert a in anchors, a
-    import review; table = t[t.index("## How a review works"):t.index("**The verdict**")]
+    import review; table = t[t.index("## Review framework"):t.index("**The verdict**")]
     assert set(re.findall(r"^\| ([a-z][\w \-]+?) \|", table, re.M)) == set(review.NEEDS) and f"up to {len(review.NEEDS)} checks" in table
