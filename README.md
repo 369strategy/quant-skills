@@ -1,16 +1,16 @@
 # quant-skills
 
-15 skills for [Claude Code](https://claude.com/claude-code) that make it run proper statistical tests and bias checks on trading strategies, backtests and market data.
+15 skills for [Claude Code](https://claude.com/claude-code) covering statistical inference, backtest validation, market microstructure, derivatives, risk and execution research.
 
-A skill is a folder with instructions Claude reads when a task fits, plus tested Python code it runs instead of writing the formula from scratch. The aim is simple: find out whether a result is real **before** money goes in. Most strategies that look good are luck, market exposure or a mistake in the test.
+Each skill pairs a written protocol with tested Python implementations. Claude selects the estimator that matches the dependence structure of the data, runs it from audited code instead of rederiving it, and reports effect size, interval, effective sample size and model limitations.
 
-They contain no trading signals, read no keys and place no orders.
+The library contains no trading signals, reads no credentials and submits no orders.
 
-**Contents:** [Install](#install) · [Use](#use) · [What Claude asks first](#what-claude-asks-first) · [How a review works](#how-a-review-works) · [The 15 skills](#the-15-skills) · [Recording your own data](#recording-your-own-data) · [Glossary](#glossary) · [Limits](#limits) · [Files and tests](#files-and-tests)
+**Contents:** [Installation](#installation) · [Usage](#usage) · [Required inputs](#required-inputs) · [Review framework](#review-framework) · [Skill reference](#skill-reference) · [Market data capture](#market-data-capture) · [Glossary](#glossary) · [Limitations](#limitations) · [Repository and tests](#repository-and-tests)
 
-## Install
+## Installation
 
-You need Claude Code, Git and Python 3 (built and tested on 3.14, Windows; not tried on Mac or Linux).
+Requirements: Claude Code, Git, Python 3. Developed and tested on Python 3.14 under Windows; macOS and Linux are untested.
 
 ```
 git clone https://github.com/369strategy/quant-skills.git
@@ -19,88 +19,102 @@ python -m pip install -r requirements.txt
 python tests/install.py
 ```
 
-The last command copies the skills to `~/.claude/skills`. It replaces folders there with the same `quant-*` names and touches nothing else. Start a new Claude Code session afterwards, because open sessions keep the old version.
+The installer copies the skills to `~/.claude/skills`, replacing only the `quant-*` folders of the same names. Skills load at session start, so open a new session after installing or updating (`git pull`, then `python tests/install.py`).
 
-To update: `git pull`, then `python tests/install.py`, then a new session.
+## Usage
 
-## Use
+Skills are invoked automatically when a request matches. `/quant-review` forces the full validation battery.
 
-Ask in normal words. Claude picks the skill. Type `/quant-review` to be sure that the full set of checks runs.
+**Validation and inference**
 
-| You ask | Skill that answers |
+- "Run the full review on this weight matrix with 6 bp one-way costs. I tested 140 parameter sets; use the full trial matrix for PBO, SPA and the deflated Sharpe, and report verdicts at 95% and 99%."
+- "These 1,800 trades cluster around liquidation cascades. Estimate the design effect, test mean P&L with event-clustered errors, and give the minimum detectable effect at 80% power."
+- "Truncation-test my signal function for look-ahead, then show Sharpe decay for execution lags of 0 to 5 bars."
+- "Is the Sharpe difference between these two overlapping strategies significant under HAC errors?"
+
+**Time series, factors and causality**
+
+- "Scan these 60 perps for cointegrated pairs with FDR control, then give half-life intervals and Bertram-optimal entry bands for the survivors."
+- "Neutralise this signal to beta, size and volatility. Does the rank IC at a 5-day horizon survive overlap correction?"
+- "Fit a cross-sectional factor model, decompose the book's risk into factor and specific, and check the bias statistic."
+- "Estimate abnormal returns around token unlocks with a market model and event-clustered inference."
+
+**Microstructure and execution**
+
+- "Record L2 depth, then decompose effective spread into realised spread and adverse selection at 1, 5, 15 and 60 seconds."
+- "Estimate Hayashi-Yoshida lead-lag between these two venues. Does the lead exceed my p99 order latency after costs?"
+- "Calibrate fill intensity from my quote log and derive GLFT quotes with an inventory penalty. What is net maker edge after markout?"
+- "Compare Almgren-Chriss and Obizhaeva-Wang schedules for unwinding $2M over four hours."
+
+**Derivatives, tails and sizing**
+
+- "Fit an SVI smile to this expiry, test it for butterfly and calendar arbitrage, and extract the risk-neutral probability above 120k."
+- "Is the 30-day variance risk premium significant on non-overlapping windows, and what does the left tail of the short-vol P&L look like?"
+- "Fit a GPD to declustered losses and give 99.9% expected shortfall with bootstrap intervals and a threshold-stability check."
+- "Size this book with joint Kelly under estimation error, capping the probability of a 25% drawdown at 5%."
+- "Run a reverse stress for a $50k loss on the current cross-margin book, and estimate 30-day liquidation probability at 3x and 5x."
+
+## Required inputs
+
+Before evaluating anything tradable, Claude asks for the parameters below. None is assumed silently: missing costs or latency block a clean verdict or are labelled as assumptions.
+
+| Input | Role |
 |---|---|
-| "Check this backtest" or "is this strategy any good?" | `quant-review` |
-| "Is a 58% win rate really better than 52%?" | `quant-stat-tests` |
-| "Do these two coins really move together?" | `quant-timeseries-pairs` |
-| "What does a $5,000 market order cost me?" | `quant-microstructure` |
-| "What if the market crashes 30%?" or "when do I get liquidated?" | `quant-scenarios` |
-| "How much should I bet?" | `quant-bet-sizing` |
-| "Is this option spread worth it?" | `quant-options` |
-| "Build a paper bot for this" | `quant-paper-trading` |
+| Venue, broker or data feed | No venue is hardcoded; connectivity is written per source |
+| Maker and taker fees, order type | Net edge, break-even turnover |
+| Median and time-weighted average spread | The mean, not the median, enters the backtest, because wide-spread states are traded too |
+| Order notional | Depth consumption and slippage |
+| Deployment location, median and p99 latency | Signal decay between decision and arrival; stale-quote exposure |
+| Historical data access or a recording mandate, with frequency and duration | Quote and depth history is rarely available for free |
+| Confidence level or levels | Fixed before results are seen; several levels give one verdict each |
 
-The more you give it, the more it can check: trades or returns, prices, positions, real costs, how many versions you tried, and the historical list of assets including the ones that were delisted.
+## Review framework
 
-## What Claude asks first
+`full_review` in `quant-review` runs up to 16 checks, subject to the inputs supplied. Checks that cannot run are reported as NOT RUN.
 
-For anything that trades, Claude asks before it tests. "I don't know" is a fine answer.
-
-| Question | Why it matters |
-|---|---|
-| Which exchange, broker or data feed? | None is built in. You choose. |
-| Maker and taker fees | Small edges often disappear here |
-| Median and average spread | The median is a normal moment; the average includes the expensive ones and belongs in the backtest |
-| Order size | A large order eats through the order book and pays more |
-| Where it runs, and the median and p99 delay | A fast signal can be gone before the order arrives |
-| May it pull history, or build a recorder? How often, how long? | Past order books are rarely free |
-| How sure must the result be? One level or several: 90%, 95%, 99%, any number | Decides what "proven" means. Choose it before seeing the result |
-
-## How a review works
-
-`quant-review` runs up to 16 checks in one call. Each check needs certain data; what cannot run is listed, never skipped in silence.
-
-| Check | Question it answers | Needs |
+| Check | Hypothesis or diagnostic | Input |
 |---|---|---|
-| bad prices | Are there impossible jumps, frozen prices or missed splits? | prices |
-| survivorship | Was the asset list the one known at the time, or today's winners? | list with start and end dates |
-| look-ahead | Does the signal change when the future is deleted? | signal function |
-| same-bar trading | Does it trade at the very price that gave the signal? | returns and positions |
-| late execution | What is left when orders go out one bar later? | positions |
-| costs | At which cost is the profit gone, and what do you really pay? | positions and your costs |
-| against holding | Is it better than simply holding the same assets? | asset returns |
-| luck | Could a strategy with no edge do this? | returns or trades |
-| number of tries | Is it only the best of many attempts? | all variants, or their number |
-| timing | Do the same positions at random dates do as well? | positions |
-| stable over time | Does it work in most years? | two years of returns |
-| few big winners | What is left without the best three events? | trades, or 24 months |
-| parameters | Does a small change in the settings break it? | a function that reruns the strategy |
-| after tuning | Does it still work after the date the rules were fixed? | that date |
-| groups | Do coins, weekdays or sides really differ? | trades with labels |
-| stress test | What does a 30% market fall do to the last positions? | positions |
+| bad prices | Bad ticks, stale prices, unadjusted splits, impossible jumps | prices |
+| survivorship | Point-in-time universe coverage; sensitivity to removing top performers | membership history or a strategy function |
+| look-ahead | Signal invariance when future data are truncated | signal function |
+| same-bar trading | Returns earned on the bar that generated the signal | returns, weights |
+| late execution | Performance decay with one extra bar of delay | weights |
+| costs | Break-even one-way cost against the cost supplied | weights, costs |
+| against holding | Alpha over an equal-weight hold of the same assets | asset returns |
+| luck | Mean return or P&L, HAC or event-clustered | returns or trades |
+| number of tries | SPA test and PBO, or the deflated Sharpe ratio | trial matrix or trial count |
+| timing | Circular-shift placebo at constant exposure and turnover | weights |
+| stable over time | Equality of annual means after market exposure | two years of returns |
+| few big winners | P&L concentration by event or month | trades, or 24 months |
+| parameters | Joint perturbation of up to ±20% | strategy function |
+| after tuning | Sharpe degradation after the calibration date | calibration date |
+| groups | Welch ANOVA across labels | labelled trades |
+| stress test | Beta, correlation-one, hedge-failure and squeeze scenarios | weights |
 
 **The verdict**
 
-| Verdict | Meaning |
+| Verdict | Condition |
 |---|---|
-| DOES NOT HOLD | At least one check found a flaw that breaks the result |
-| NOT PROVEN | It could be luck, market exposure or selection. That is "not known yet", not "bad" |
-| NOT CLEARED | No flaw found, but an essential check could not run: bad prices, survivorship, look-ahead, costs, against holding, luck or number of tries |
-| HOLDS | Every essential check ran and passed on this data. It says nothing about the future or real fills |
+| DOES NOT HOLD | At least one check fails outright |
+| NOT PROVEN | The null of luck, passive exposure or selection is not rejected. Absence of evidence, not evidence of absence |
+| NOT CLEARED | No flaw found, but an essential check did not run: bad prices, survivorship, look-ahead, costs, against holding, luck or number of tries |
+| HOLDS | All essential checks passed, or were declared not applicable. Conditional on the data; silent on fills, capacity and future regimes |
 
-With several levels of certainty there is one verdict per level, for example "at 90%: HOLDS, at 99%: NOT PROVEN". In simulation about 1% of strategies without any edge got HOLDS at 95%.
+In simulation, about 1% of zero-edge strategies reach HOLDS at the 95% level.
 
-You can also call it from Python:
+Programmatic use:
 
 ```python
 import os, sys, pandas as pd
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-review/scripts"))
 import review as rv
 
-trades = pd.read_csv("trades.csv")                     # columns: pnl, entry, exit, and any labels such as coin
+trades = pd.read_csv("trades.csv")                     # pnl, entry, exit, optional labels
 r = rv.full_review(365, trades=trades, by=["coin"], n_trials=20, conf=[0.90, 0.95, 0.99])
-rv.show(r)                                             # verdict, every check, limits
+rv.show(r)
 ```
 
-Shortened output for a made-up trade list:
+The first argument is the number of periods per year (365 for daily crypto, 252 for daily equities). Abridged output for a synthetic trade list:
 
 ```
 CERTAINTY: 90%, 95%, 99%
@@ -112,315 +126,284 @@ VERDICT: at 90%: NOT PROVEN: number of tries | at 95%: NOT PROVEN: luck, number 
   OK         groups             coin: p = 0.681. No proven difference, so do not pick the best one
 ```
 
-The average trade is positive, but it is not proven at 95%, and even less so as the best of 20 tries. A trade list alone can never reach HOLDS, because look-ahead, survivorship and turnover need prices and positions.
+A trade list alone cannot reach HOLDS: look-ahead, survivorship and turnover require prices and weights.
 
-`365` is the number of periods in a year (252 for daily stock data), `n_trials` the number of versions you tried, `conf` the certainty you want.
+## Skill reference
 
-## The 15 skills
+Tables list the principal functions. Every `SKILL.md` closes with the assumptions of each method and the direction of the resulting bias.
 
-Every skill ends with a table of limits, and Claude is told to finish each result with the ones that matter most for your data. The names in `code` are the main functions.
+### Inference and validation
 
-### Checking a result
+#### [quant-review](quant-review/)
 
-#### [quant-review](quant-review/): start here
+Orchestrates the review framework and routes to the other skills. Includes a bias checklist (data, timing, execution, selection, reasoning) and a test-selection guide.
 
-Runs everything above and sends the work to the other skills. It also holds a checklist of biases that cannot be automated, and a table for choosing the right statistical test.
+#### [quant-stat-tests](quant-stat-tests/)
 
-#### [quant-stat-tests](quant-stat-tests/): real or luck?
+Inference under clustering, serial dependence and non-normality. The number of independent events is established before a test is chosen.
 
-The usual mistake is not the formula but the count: 500 overlapping trades that come from 12 crashes are about 12 observations, not 500. These tests count independent events first.
-
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `mean_test` | One-sample t-test with cluster-robust or Newey-West errors | Is the average profit different from zero? |
-| `diff_test` | Welch t-test, clustered | Is A better than B? |
-| `group_test` | Welch ANOVA (F-test) | Do three or more groups differ, such as weekdays? |
-| `volatility_test` | Brown-Forsythe test | Is one strategy or period more volatile? |
-| `rate_test` | Score test for two proportions | Is one win rate really higher? |
-| `table_test` | Chi-square test | Are two categories related, such as exit reason and coin? |
-| `permutation_test` | Permutation test | A against B with few trades, without assuming a normal distribution |
-| `correlation_test` | Spearman or Pearson, robust to autocorrelation | Is this correlation real? |
-| `bootstrap_ci` | Cluster or stationary block bootstrap | A range for any statistic, such as the median or profit factor |
-| `sharpe_test`, `sharpe_diff_test` | Sharpe ratio inference under fat tails and autocorrelation | Is this Sharpe real? Are two different? |
-| `adjust_pvalues` | Holm, Benjamini-Hochberg, Benjamini-Yekutieli | Corrects for testing many things at once |
-| `years_needed`, `trades_needed`, `min_detectable_mean` | Power analysis | How much data is needed, and what this much data could have shown |
-| `false_positive_rate` | Size check by resampling | Measures how often a test gives false alarms on data shaped like yours |
+| `mean_test` | t-test with cluster-robust or Newey-West errors; sign-flip test for few clusters | Mean P&L, including overlapping holding periods |
+| `diff_test` | Welch t-test; clustered difference in means | Comparing strategies or subsamples |
+| `group_test` | Welch ANOVA with Holm-adjusted pairwise contrasts | Heterogeneity across assets, weekdays or regimes |
+| `volatility_test` | Brown-Forsythe | Equality of dispersion under fat tails |
+| `rate_test` | Score test with Newcombe interval; clustered variant | Difference in hit rates |
+| `table_test` | Pearson chi-square, permutation fallback for sparse cells | Association between categorical variables |
+| `permutation_test` | Permutation of labels, by cluster where applicable | Small-sample two-group comparison |
+| `correlation_test` | Spearman or Pearson with dependence-robust errors | Association between autocorrelated series |
+| `bootstrap_ci` | Cluster and stationary block bootstrap | Intervals for arbitrary statistics |
+| `sharpe_test`, `sharpe_diff_test` | Sharpe inference under skew, kurtosis and autocorrelation; delta method (Ledoit-Wolf) | Significance and comparison of Sharpe ratios |
+| `adjust_pvalues` | Holm, Benjamini-Hochberg, Benjamini-Yekutieli | FWER and FDR control |
+| `years_needed`, `trades_needed`, `min_detectable_mean` | Power analysis | Sample-size planning; interpreting null results |
+| `false_positive_rate` | Empirical size by dependence-preserving resampling | Checking that a test is valid for the data at hand |
 
-#### [quant-backtest-validation](quant-backtest-validation/): is the backtest honest?
+#### [quant-backtest-validation](quant-backtest-validation/)
 
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `lookahead_test` | Truncation test | Recomputes the signal without the future; any change is look-ahead |
-| `audit_universe`, `winners_removed`, `survivor_placebo` | Survivorship checks | Is it a good strategy, or a list of today's winners? |
-| `audit_prices` | Data audit | Bad ticks, frozen prices, splits, duplicates |
-| `delay_curve` | Execution lag | How fast the profit fades when orders go out later |
-| `breakeven_cost_bps` | Break-even cost | The one-way cost that eats the whole profit |
-| `versus_holding` | Alpha against a passive benchmark | What is left after market exposure |
-| `deflated_sharpe` | Deflated Sharpe ratio | The chance the result is real after N tries |
-| `pbo` | Probability of backtest overfitting (CSCV) | How often the best variant in one half of the data is poor in the other |
-| `reality_check` | Hansen's SPA test and StepM | Does the best variant beat the benchmark after counting all variants? |
-| `walk_forward_select`, `purged_kfold` | Walk-forward, purged cross-validation | Testing on data the rule has never seen |
-| `shift_placebo` | Placebo test | Is it the timing, or just what was held? |
-| `sensitivity`, `concentration` | Robustness | Do small setting changes or three lost trades break it? |
+| `lookahead_test` | Truncation invariance | Detecting future information in signals |
+| `audit_universe`, `winners_removed`, `survivor_placebo` | Point-in-time coverage, top-performer exclusion, simulated survivors | Survivorship bias |
+| `audit_prices` | Rule-based data audit | Bad ticks, stale prices, splits, duplicate bars |
+| `delay_curve` | Sharpe as a function of execution lag | Alpha decay and timestamp errors |
+| `breakeven_cost_bps` | Cost at zero mean net return, on drifted-weight turnover | Cost capacity of the edge |
+| `versus_holding` | Regression on an equal-weight hold | Separating alpha from passive exposure |
+| `deflated_sharpe` | Deflated Sharpe ratio (Bailey and López de Prado) | Selection bias from the number of trials |
+| `pbo` | Combinatorially symmetric cross-validation | Probability of backtest overfitting |
+| `reality_check` | Hansen's SPA with StepM | Data-snooping control over the trial set |
+| `walk_forward_select`, `purged_kfold` | Walk-forward selection; purged K-fold with embargo | Out-of-sample evaluation under label overlap |
+| `shift_placebo` | Circular shift of the weight matrix | Timing skill at constant exposure |
+| `sensitivity`, `concentration` | Marginal and joint parameter perturbation; contribution analysis | Parameter fragility, dependence on few events |
 
-#### [quant-scenarios](quant-scenarios/): what if?
+#### [quant-scenarios](quant-scenarios/)
 
-| Tool | What it tells you |
-|---|---|
-| `crash_cases` | A market fall in four versions: as usual, all together, hedge fails, short squeeze |
-| `replay` | The worst past stretches, applied to today's positions |
-| `reverse_stress` | What it would take to lose a given amount |
-| `liquidation_price`, `liquidation_move`, `margin_stress` | Where leverage gets you closed out, for one position or a whole account |
-| `liquidation_chance` | The chance of liquidation at each leverage, from the asset's own history |
-| `tornado` | Ranks your inputs by how much they move the result |
-| `two_way`, `break_even`, `cases` | Two inputs at once, the value where profit is gone, best/normal/worst case |
-
-A list of real crash and rally sizes is in [crash-library.md](quant-scenarios/references/crash-library.md).
-
-### Finding and explaining an edge
-
-#### [quant-timeseries-pairs](quant-timeseries-pairs/): spreads, pairs and volatility
-
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `stationarity` | ADF and KPSS tests | Does the series come back to an average, or wander off? |
-| `variance_ratio` | Lo-MacKinlay test | Trending, random or mean-reverting? |
-| `cointegration`, `johansen` | Engle-Granger, Johansen | Are two or more prices tied together over time? |
-| `pairs_scan` | Engle-Granger with multiple-testing correction | Searches many pairs without the flood of false hits |
-| `half_life` | Mean-reversion half-life with a bias-aware interval | How long until half of a gap closes? |
-| `garch`, `garch_forecasts` | GARCH(1,1), GJR-GARCH | Volatility forecasts; the second uses only past data |
-| `ewma_vol`, `ohlc_vol` | EWMA, Yang-Zhang, Rogers-Satchell | Simpler volatility measures, often as good |
-| `compare_vol_forecasts` | Diebold-Mariano on QLIKE loss | Which volatility forecast is better? |
-| `level_shift`, `regime_probabilities` | Break test, Markov-switching model | Did something change? Calm or wild market now? |
+| `crash_cases` | Beta, correlation-one, hedge-failure and squeeze scenarios | Stress loss under alternative dependence |
+| `replay` | Historical worst windows applied to current positions | Historical stress testing |
+| `reverse_stress` | Most plausible joint move for a target loss, given the covariance | Reverse stress testing |
+| `liquidation_price`, `liquidation_move`, `margin_stress` | Isolated and cross-margin mechanics, including funding | Perpetual futures margin risk |
+| `liquidation_chance` | Detrended block resampling with intrabar extremes | Liquidation probability by leverage and horizon |
+| `tornado`, `two_way`, `break_even`, `cases` | One-way, two-way and joint sensitivity | Ranking the assumptions that drive the result |
 
-#### [quant-factor-risk](quant-factor-risk/): signals, alpha, beta and portfolio risk
+Measured crash and squeeze magnitudes: [crash-library.md](quant-scenarios/references/crash-library.md).
 
-| Tool | Technical name | What it tells you |
+### Alpha research
+
+#### [quant-timeseries-pairs](quant-timeseries-pairs/)
+
+| Function | Method | Application |
 |---|---|---|
-| `information_coefficient`, `quantile_returns` | IC, quantile spread | Does a signal rank assets correctly? |
-| `neutralize`, `fama_macbeth` | Neutralisation, Fama-MacBeth regression | Does the signal add something beyond known factors? |
-| `alpha_beta`, `lagged_beta` | Factor regression, Dimson beta | Skill or market exposure? |
-| `covariance`, `shrunk_betas` | Ledoit-Wolf shrinkage, Vasicek betas | Steadier risk estimates |
-| `inverse_vol_weights`, `risk_parity_weights`, `beta_neutral` | Portfolio weights | Ways to spread risk |
-| `fit_factor_model`, `factor_risk`, `attribute_return` | Barra/Axioma-style cross-sectional factor model | Which factors drive risk and profit? You supply the factor data |
-| `var_es`, `var_backtest` | Value at risk, expected shortfall, Kupiec and Christoffersen tests | The loss on a bad day, and whether that estimate was right in the past |
+| `stationarity` | ADF and KPSS, read jointly | Unit-root diagnosis of spreads, basis and funding |
+| `variance_ratio` | Lo-MacKinlay, heteroskedasticity-robust | Mean reversion against trend |
+| `cointegration`, `johansen` | Engle-Granger with MacKinnon critical values; Johansen trace test | Long-run equilibrium between prices |
+| `pairs_scan` | Exhaustive Engle-Granger with FDR correction | Pair selection |
+| `half_life` | Median-unbiased AR(1) (Andrews 1993) with intervals valid near a unit root | Speed of mean reversion |
+| `garch`, `garch_forecasts` | GARCH(1,1), GJR-GARCH; walk-forward refitting | Conditional volatility without look-ahead |
+| `ewma_vol`, `ohlc_vol` | EWMA; range-based estimators including Yang-Zhang and Rogers-Satchell | Efficient volatility estimation |
+| `compare_vol_forecasts` | Diebold-Mariano on QLIKE loss | Ranking forecasts against a noisy proxy |
+| `level_shift` | Shao-Zhang self-normalised test | Structural break at an unknown date |
+| `regime_probabilities` | Markov-switching model, filtered probabilities | Real-time volatility regime |
 
-#### [quant-regression-causal](quant-regression-causal/): does X cause Y?
+#### [quant-factor-risk](quant-factor-risk/)
 
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `diagnose` | White, Breusch-Pagan, Breusch-Godfrey, RESET | What is wrong with a plain regression (heteroskedasticity, autocorrelation, shape) |
-| `regress`, `joint_test` | OLS with HC3, HAC or clustered errors; F-test | Does a factor matter? Do several matter together? |
-| `iv_2sls` | Instrumental variables | Handles endogeneity: cause and effect running both ways |
-| `diff_in_diff` | Difference in differences | The effect of a change on those hit by it against those not |
-| `event_study` | Abnormal returns | What happens around listings, unlocks or earnings |
-| `granger` | Granger test | Does X help predict Y? Prediction, not cause |
+| `information_coefficient`, `quantile_returns` | Cross-sectional rank IC and quantile spreads, overlap-corrected | Signal evaluation |
+| `neutralize`, `fama_macbeth` | Cross-sectional residualisation; Fama-MacBeth regressions | Incremental signal content |
+| `alpha_beta`, `lagged_beta` | Factor regression with HAC errors; Dimson beta | Attribution, asynchronous pricing |
+| `covariance`, `shrunk_betas` | Ledoit-Wolf and EWMA covariance; Vasicek shrinkage | Stable second moments |
+| `inverse_vol_weights`, `risk_parity_weights`, `beta_neutral` | Risk-based allocation | Portfolio construction |
+| `fit_factor_model`, `factor_risk`, `attribute_return` | Barra/Axioma-style cross-sectional factor model | Risk decomposition and P&L attribution (exposures supplied by the user) |
+| `bias_statistic` | Standardised realised-to-forecast volatility | Risk-model calibration |
+| `var_es`, `var_backtest` | Historical, normal and GPD VaR/ES; Kupiec and Christoffersen tests | Tail risk and its backtest |
 
-#### [quant-forecasting](quant-forecasting/): predictions and odds
+#### [quant-regression-causal](quant-regression-causal/)
 
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `sarimax`, `select_sarimax` | SARIMAX (AR, MA, seasonal, outside variables) | A forecast from a series' own past |
-| `rolling_origin`, `compare_forecasts` | Rolling-origin test, Diebold-Mariano, Clark-West | Does it beat "tomorrow equals today"? |
-| `brier`, `calibration_test` | Brier score, calibration | When you say 70%, does it happen 70% of the time? |
-| `market_weight`, `compare_probabilities` | Log-odds regression, paired Brier test | Does your model know something the market price does not? |
-| `crps`, `pit_test` | CRPS, probability integral transform | Are the forecast ranges the right width? |
+| `diagnose` | White or Breusch-Pagan, Breusch-Godfrey, RESET | Heteroskedasticity, serial correlation, misspecification |
+| `regress`, `joint_test` | OLS with HC3, HAC or clustered errors; robust F-test | Multifactor regression, joint significance |
+| `iv_2sls` | Two-stage least squares with first-stage diagnostics | Endogenous regressors |
+| `diff_in_diff` | Two-way fixed effects, clustered, with a pre-trend test | Policy and venue changes |
+| `event_study` | Market-model abnormal returns | Listings, unlocks, earnings |
+| `granger` | Robust Granger test | Predictive precedence, not causation |
 
-### Risk, distributions and models
+#### [quant-forecasting](quant-forecasting/)
 
-#### [quant-bet-sizing](quant-bet-sizing/): how much?
-
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `kelly_binary`, `kelly_odds`, `kelly_outcomes`, `kelly_portfolio` | Kelly criterion | The stake that grows fastest, for one bet or several together |
-| `kelly_uncertain`, `kelly_empirical` | Kelly under uncertainty | A smaller stake because your edge is an estimate; the cautious stake is 0 if it is not proven |
-| `stake_against_market` | Shrinkage toward the market | A stake that respects the market's own odds |
-| `drawdown_limited`, `drawdown_distribution` | Drawdown control | How deep losses can get, and the stake that limits them |
-| `vol_target` | Volatility targeting | Smaller positions when markets are wild |
+| `sarimax`, `select_sarimax` | SARIMAX, order selection by AICc | Conditional mean with exogenous regressors |
+| `rolling_origin`, `compare_forecasts` | Rolling-origin evaluation; Diebold-Mariano and Clark-West | Out-of-sample skill against naive benchmarks |
+| `brier`, `calibration_test` | Murphy decomposition; logistic recalibration | Reliability and resolution of probabilities |
+| `market_weight`, `compare_probabilities` | Log-odds encompassing regression; paired Brier test | Information beyond market-implied odds |
+| `crps`, `pit_test` | CRPS; probability integral transform | Density forecast evaluation |
 
-#### [quant-distributions-tails](quant-distributions-tails/): how bad can it get?
+### Risk, distributions and pricing
 
-| Tool | Technical name | What it tells you |
+#### [quant-bet-sizing](quant-bet-sizing/)
+
+| Function | Method | Application |
 |---|---|---|
-| `fit_distributions`, `gof_bootstrap` | Maximum likelihood, goodness of fit | Which distribution fits, and whether it fits at all |
-| `fit_mixture`, `sum_independent` | Gaussian mixtures, convolution | Calm-and-crash mixtures; the distribution of a sum |
-| `tail_risk`, `threshold_table` | Generalized Pareto, peaks over threshold | Losses beyond what you have often seen, with a range |
-| `block_maxima`, `hill` | GEV, Hill estimator | The worst month in N months; how fat the tail is |
-| `tail_dependence`, `copula_sample` | Tail dependence, t copula | Do assets crash together? |
+| `kelly_binary`, `kelly_odds`, `kelly_outcomes`, `kelly_portfolio` | Kelly criterion: binary, mutually exclusive and joint | Growth-optimal sizing with correlated bets |
+| `kelly_uncertain`, `kelly_empirical` | Baker-McHale shrinkage; resampled empirical Kelly | Sizing under estimation error; zero when the edge is not significant |
+| `stake_against_market` | Log-odds shrinkage toward the market price | Prediction-market sizing |
+| `drawdown_limited`, `drawdown_distribution` | Risk-constrained Kelly; block-resampled drawdowns | Drawdown probability control |
+| `vol_target` | Ex-ante volatility targeting | Leverage scaling |
 
-#### [quant-stochastic-models](quant-stochastic-models/): price paths and events
+#### [quant-distributions-tails](quant-distributions-tails/)
 
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `simulate_gbm`, `simulate_ou`, `fit_ou` | Geometric Brownian motion with jumps, Ornstein-Uhlenbeck | Simulated prices and spreads |
-| `touch_probability`, `exit_probabilities` | First-passage probabilities | The chance of touching a level; target or stop first? |
-| `ou_bands` | Optimal entry bands | Where to enter a mean-reverting spread |
-| `leveraged_return` | Volatility decay | What daily rebalancing costs a leveraged fund |
-| `poisson_rate`, `compare_rates`, `dispersion` | Poisson process | How often something happens; are two rates different? |
-| `fit_hawkes` | Hawkes process (self-exciting) | Do trades or liquidations trigger more of them? |
-| `markov_chain`, `hitting` | Markov chain | What comes next, and how long until it does |
-| `solve_mdp` | Dynamic programming, discretised HJB | The best action in every situation |
+| `fit_distributions`, `gof_bootstrap` | Maximum likelihood ranked by AIC; parametric-bootstrap KS | Distribution selection and adequacy |
+| `fit_mixture`, `sum_independent` | Gaussian mixtures by BIC; FFT convolution | Regime mixtures, aggregate P&L |
+| `threshold_table`, `decluster`, `tail_risk` | Peaks over threshold: stability, extremal index, GPD VaR/ES | Extreme quantiles with intervals |
+| `block_maxima`, `hill` | GEV return levels; Hill estimator | Return periods, tail index |
+| `tail_dependence`, `copula_sample` | Empirical tail dependence; Gaussian and t copulas | Joint extremes |
 
-Itô's lemma, Girsanov and jumps are explained with trading examples in [stochastic-calculus.md](quant-stochastic-models/references/stochastic-calculus.md).
+#### [quant-stochastic-models](quant-stochastic-models/)
 
-#### [quant-options](quant-options/): options
-
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `black_scholes`, `implied_vol` | Black-Scholes, Greeks | Price, sensitivities and the volatility in a price |
-| `fit_smile`, `prob_above`, `density` | SVI smile, Breeden-Litzenberger | The odds the option market implies |
-| `check_arbitrage`, `calendar_check` | No-arbitrage checks | Are the quotes usable? |
-| `american`, `touch`, `stay_inside`, `barrier`, `digital` | American and exotic options | Early exercise, dividends, touch and range bets, knock-outs |
-| `model_price`, `calibrate_model` | Merton, Heston, Bates | Jumps and changing volatility |
-| `coin_settled` | Inverse options | Options paid in the coin itself |
-| `strategy`, `scenarios`, `explain_pnl` | Payoff, stress grid, P&L explanation | Is a spread worth it, and why did it lose? |
-| `vol_premium`, `event_move`, `delta_hedge` | Volatility risk premium, event volatility | Is selling volatility paid? What move is priced in? |
+| `simulate_gbm`, `simulate_ou`, `fit_ou` | GBM with Merton jumps; exact Ornstein-Uhlenbeck | Path simulation and calibration |
+| `touch_probability`, `exit_probabilities` | First-passage results, with discrete monitoring | Barrier hits; target against stop |
+| `ou_bands` | Bertram optimal bands | Entry thresholds for mean-reverting spreads |
+| `leveraged_return` | Continuously rebalanced leverage | Volatility drag |
+| `poisson_rate`, `compare_rates`, `dispersion` | Exact Poisson inference; index of dispersion | Arrival rates, overdispersion |
+| `fit_hawkes` | Exponential Hawkes process by maximum likelihood | Self-excitation, branching ratio |
+| `markov_chain`, `hitting` | Transition matrix, expected hitting times | Regime dynamics |
+| `solve_mdp` | Dynamic programming (discretised HJB) | Optimal control |
 
-13 common structures, and how each one loses money: [structures.md](quant-options/references/structures.md).
+Itô calculus, Girsanov and jump processes: [stochastic-calculus.md](quant-stochastic-models/references/stochastic-calculus.md).
 
-### Trading and execution
+#### [quant-options](quant-options/)
 
-#### [quant-microstructure](quant-microstructure/): order books, costs and delay
-
-| Tool | Technical name | What it tells you |
+| Function | Method | Application |
 |---|---|---|
-| `spread_stats`, `slippage_table`, `cost_per_side`, `cost_range` | Time-weighted spread, book-walk slippage | What an order of your size costs, and how sure that is |
-| `cost_from_fills` | Implementation cost of real fills | What your own trades really cost: the best evidence |
-| `measure`, `order_latency` | Round-trip time, feed age | How far you are from the exchange |
-| `delay_cost`, `delay_budget`, `stale_quote_risk` | Alpha decay in time, stale-quote risk | What being late costs, and the longest delay the edge survives |
-| `markouts` | Effective and realised spread, adverse selection | Do market makers earn here, or get picked off? |
-| `kyle_lambda`, `kyle_equilibrium`, `hasbrouck_impact` | Kyle model, Hasbrouck VAR | How far does order flow move the price? |
-| `glosten_milgrom`, `max_informed_share` | Glosten-Milgrom model | How wide must a quote be when some traders know more? |
-| `roll_spread` | Roll model | The spread, from trade prices alone |
-| `lead_lag`, `price_discovery` | Hayashi-Yoshida, information shares | Which market moves first? |
-| `order_flow_imbalance` | Cont-Kukanov-Stoikov OFI | Does the book predict the next move? |
+| `black_scholes`, `implied_vol`, `implied_forward` | Black-Scholes, Greeks, parity-implied forward | Pricing and inversion |
+| `fit_smile`, `prob_above`, `density` | Raw SVI; Breeden-Litzenberger | Implied distribution |
+| `check_arbitrage`, `calendar_check` | Static no-arbitrage conditions | Quote and surface validation |
+| `american`, `digital`, `touch`, `stay_inside`, `barrier` | Early exercise with discrete dividends; first-passage and Reiner-Rubinstein formulas | American and exotic payoffs |
+| `model_price`, `calibrate_model` | Merton, Heston and Bates by Fourier inversion | Jump and stochastic-volatility models |
+| `coin_settled` | Inverse options | Premium and payoff settled in the underlying coin |
+| `strategy`, `scenarios`, `explain_pnl` | Payoff analysis, spot-vol grid, Greek attribution including vanna and volga | Multi-leg positions |
+| `vol_premium`, `event_move`, `delta_hedge` | Implied against realised on separate windows; event variance; hedging simulation | Volatility risk premium |
 
-#### [quant-market-making](quant-market-making/): quoting and large orders
+Common structures and their failure modes: [structures.md](quant-options/references/structures.md).
 
-| Tool | Technical name | What it tells you |
+### Microstructure and execution
+
+#### [quant-microstructure](quant-microstructure/)
+
+| Function | Method | Application |
 |---|---|---|
-| `avellaneda_stoikov`, `glft_quotes` | Avellaneda-Stoikov, Guéant-Lehalle-Fernandez-Tapia | Where to place bid and ask, given your inventory |
-| `fit_fill_intensity` | Fill intensity A·exp(-k·d) | How quickly quotes fill at each distance |
-| `maker_edge_bp` | Net maker edge | What is left after fees and informed traders |
-| `almgren_chriss` | Almgren-Chriss | How fast to sell a large position: cost against risk |
-| `obizhaeva_wang`, `transient_cost` | Obizhaeva-Wang | How to split an order when the book refills |
-| `sqrt_impact_bp` | Square-root impact law | A rough price impact by order size |
-| `implementation_shortfall` | Perold | The full cost against the price at the decision |
+| `spread_stats`, `slippage_table`, `cost_per_side`, `cost_range` | Time-weighted spread; book-walk slippage; block-clustered intervals | Transaction cost estimation by order size |
+| `cost_from_fills` | Cost against the decision mid | Realised transaction costs |
+| `measure`, `order_latency` | Round-trip time and feed age, clock-offset corrected; stage breakdown | Latency measurement |
+| `delay_cost`, `delay_budget`, `stale_quote_risk` | Post-signal drift; mid moves through resting quotes | Latency cost for takers and makers |
+| `markouts` | Effective and realised spread by horizon | Adverse selection |
+| `kyle_lambda`, `kyle_equilibrium`, `hasbrouck_impact` | Kyle (1985); Hasbrouck (1991) VAR | Price impact, permanent component |
+| `glosten_milgrom`, `max_informed_share` | Glosten-Milgrom zero-profit quotes | Spread required under informed flow |
+| `roll_spread` | Roll (1984) | Implied spread from trade prices |
+| `lead_lag`, `price_discovery` | Hayashi-Yoshida; Hasbrouck information shares | Cross-venue leadership |
+| `order_flow_imbalance` | Cont-Kukanov-Stoikov | Short-horizon book pressure |
 
-Also a [checklist for a new exchange](quant-market-making/references/venue-checklist.md) and [checks for volume farming](quant-market-making/references/volume-farming.md).
+#### [quant-market-making](quant-market-making/)
 
-#### [quant-paper-trading](quant-paper-trading/): live tests without money
-
-| Tool | What it does |
-|---|---|
-| `Engine`, `SimVenue`, `Ledger`, `Store` | A paper bot: careful fills behind the queue and after a delay, a P&L that must add up, safe restart after a crash |
-| `check_events`, `feed_health` | Is the data feed good enough to believe the rest? |
-| `reconcile` | Does the live bot do the same as a replay of the recorded data? |
-| `live_vs_backtest` | Is live worse than bad luck explains? |
-| `confidence_sequence` | A range you may look at every day without fooling yourself |
-| `triage` | Reads a bad day in order: feed, market, bot, fills |
-
-## Recording your own data
-
-Most exchanges only show the order book of this moment. When there is no history, Claude can build a recorder for the source you choose. It asks how often and for how long; the scripts have no default.
-
-1. **Connection file.** Claude fills in [source_template.py](quant-microstructure/assets/source_template.py) from the documentation of your exchange, broker or feed. Public data only. For a source behind a login it asks you for an export, or uses the broker's own program on your computer.
-2. **Check.** `check_source.py` finds swapped sides and wrong clocks in seconds, and shows prices and sizes to compare with the source's website.
-3. **Record.** `record_book.py` saves the order book, `record_quotes.py` only the best prices.
-4. **Measure.** Spread, slippage and the cost of delay, with a range at each certainty you chose.
-
-| How often | Good for | Not good for |
+| Function | Method | Application |
 |---|---|---|
-| Every change | delay, market making, signals that live for seconds | disk space: the whole book of a busy market can take several GB a day |
-| Every few seconds | spread and slippage | anything about delay |
-| Every minute | the rough level of the spread | short spikes |
+| `avellaneda_stoikov`, `glft_quotes` | Finite-horizon and steady-state optimal quoting | Reservation price, inventory skew |
+| `fit_fill_intensity` | Poisson likelihood for λ(δ) = A·exp(-kδ) | Fill-rate calibration |
+| `maker_edge_bp` | Spread capture net of fees and adverse selection | Maker viability |
+| `almgren_chriss` | Mean-variance execution, linear impact | Liquidation schedule |
+| `obizhaeva_wang`, `transient_cost` | Transient impact with book resilience | Block and steady-rate schedule |
+| `sqrt_impact_bp` | Square-root law | Order-of-magnitude impact |
+| `implementation_shortfall` | Perold | Execution quality including unfilled quantity |
 
-At least 6 different hours are needed before there is any range at all. A full day covers every hour, a week adds the weekend. The computer must stay on.
+Also: [venue due-diligence checklist](quant-market-making/references/venue-checklist.md) and [volume-farming analysis](quant-market-making/references/volume-farming.md).
+
+#### [quant-paper-trading](quant-paper-trading/)
+
+| Function | Method | Application |
+|---|---|---|
+| `Engine`, `SimVenue`, `Ledger`, `Store` | Event-driven simulation with latency and queue position; reconciled P&L; transactional state | Forward testing and deterministic replay |
+| `check_events`, `feed_health` | Gap, staleness, crossed-quote and latency diagnostics | Feed quality |
+| `reconcile` | Fill matching between live and replay | Implementation parity |
+| `live_vs_backtest` | Resampled backtest distribution | Live degradation beyond sampling error |
+| `confidence_sequence` | Anytime-valid asymptotic confidence sequence | Continuous monitoring without inflated error |
+| `triage` | Ordered diagnosis: feed, market, bot, fills | Daily P&L review |
+
+## Market data capture
+
+Where a source offers no quote or depth history, Claude can build a recorder for it. Source, frequency and duration are specified by the user; the scripts have no defaults for them.
+
+1. **Adapter.** [source_template.py](quant-microstructure/assets/source_template.py) is completed from the source's current documentation. Unauthenticated market data only; for gated sources, use an export or the broker's local gateway.
+2. **Validation.** `check_source.py` detects crossed or swapped sides and timestamp-unit errors, and prints price and size for comparison with the source.
+3. **Capture.** `record_book.py` stores L2 depth and `record_quotes.py` stores top of book, by polling interval or on every update.
+4. **Estimation.** Spread, slippage and latency cost, with intervals at the selected confidence levels.
+
+| Resolution | Supports | Constraint |
+|---|---|---|
+| Every update | Latency cost, markouts, sub-minute signals, quoting simulation | Storage: full depth on an active market can reach several GB per day |
+| Seconds | Spread and slippage estimation | Too coarse for latency analysis or queue modelling |
+| Minutes | Average spread level | Misses intraminute liquidity gaps |
+
+Cost intervals are clustered in hourly blocks and require at least six. A full day covers the intraday cycle; a week adds the weekend.
 
 ## Glossary
 
-**Reading a result**
-
-| Term | Meaning |
+| Term | Definition |
 |---|---|
-| Edge, alpha | Return that is not explained by the market or luck |
-| Beta | How much something moves when the market moves 1% |
-| bp (basis point) | 0.01%. 100 bp = 1% |
-| Sharpe ratio | Average return divided by its volatility, per year. Above 4 usually means a bug |
-| Drawdown | The fall from the highest point so far |
-| p-value | How often pure luck gives a result at least this extreme. It is not the chance that the strategy is bad |
-| Certainty, confidence level | 95% means that with nothing there, about 1 test in 20 still looks real |
-| Confidence interval | The range of true values that fit the data |
-| Statistical power | The chance that a test notices an edge that is really there |
-| Independent events | Observations that do not share a cause. Trades open at the same time are not independent |
+| Adverse selection | Expected loss of a passive order to better-informed flow |
+| Branching ratio | Expected number of events directly triggered by one event in a Hawkes process; below 1 for stationarity |
+| Cointegration | A stationary linear combination of integrated series |
+| Deflated Sharpe ratio | Probability that the true Sharpe exceeds the expected maximum under the null, given the number of trials |
+| Design effect | Variance inflation from dependence; nominal divided by effective sample size |
+| Embargo | Observations dropped after a test fold to prevent leakage |
+| Endogeneity | Correlation between a regressor and the error term |
+| Expected shortfall | Mean loss conditional on exceeding VaR |
+| Extremal index | Inverse of the mean cluster size of threshold exceedances |
+| HAC | Heteroskedasticity- and autocorrelation-consistent covariance |
+| Information coefficient | Cross-sectional rank correlation between signal and forward return |
+| Information share | A venue's contribution to the variance of the common efficient price |
+| Markout | Mid-price move over a fixed horizon after a fill |
+| MDE | Minimum detectable effect at a stated size and power |
+| PBO | Probability that the in-sample optimum ranks below the median out of sample |
+| QLIKE | Volatility loss function robust to noise in the realised proxy |
+| Realised spread | Effective spread less the post-trade price move |
+| Reservation price | Inventory-adjusted indifference price of a market maker |
+| SPA | Hansen's test of superior predictive ability over a set of models |
+| SVI | Stochastic-volatility-inspired parametrisation of total implied variance |
+| Variance risk premium | Implied less subsequently realised variance |
 
-**Biases**
+## Limitations
 
-| Term | Meaning |
-|---|---|
-| Look-ahead | The test uses information that was not known yet |
-| Survivorship | The losers are missing because they were delisted |
-| Overfitting | Rules tuned to the past until they describe its noise |
-| Multiple testing | With 20 useless ideas tested at 95%, on average one looks good |
-| Out of sample | Data the rules never saw. Looking twice makes it in sample |
-| Placebo test | The same strategy with the meaningful part made random |
+- **Validation status.** Verified mainly against published results and simulations with known ground truth. Several skills have not been exercised on production data; defects remain possible.
+- **Scope of a pass.** HOLDS is conditional on the sample and inputs. It does not cover fills, capacity, hidden liquidity or regime change. Forward-test before allocating capital.
+- **Conservatism.** Dependence-robust inference has lower power. Small genuine edges in short samples will be reported as NOT PROVEN.
+- **Input integrity.** Fees, timestamps, universe history and the declared number of trials are taken as given.
+- **Fixed thresholds.** The chosen level governs the main tests; secondary warnings use a fixed 5%.
+- **Model oversight.** Claude may misconfigure an analysis or omit a caveat. Review the NOT RUN list and the stated limits.
 
-**Statistics**
+Security: no credential handling, signing or order submission. Network access is confined to the recorder and latency scripts, and to the configured source.
 
-| Term | Meaning |
-|---|---|
-| Autocorrelation | A value depends on the ones before it |
-| Heteroskedasticity | The size of the noise changes over time |
-| Endogeneity | Cause runs both ways, or something hidden drives both |
-| Stationary | The average and volatility do not drift |
-| Cointegration | Prices wander, but the gap between them does not |
-| Half-life | Time until half of a gap has closed |
-| Bootstrap | Resampling the data itself to see how much a result could vary |
-| Fat tails | Extreme days come far more often than a normal distribution says |
-| VaR, expected shortfall | The loss exceeded on 1 day in 100 (at 99%), and the average loss on those days |
+For research purposes only. Not investment advice.
 
-**Trading and execution**
-
-| Term | Meaning |
-|---|---|
-| Maker, taker | Waiting in the book with a limit order, or trading at once against it |
-| Spread | The gap between the best bid and the best ask |
-| Mid | The middle between them |
-| Slippage | How much worse the fill is than the mid. It already contains half the spread |
-| Market impact | How far your own order moves the price |
-| Adverse selection | Your limit order fills just before the price moves against you |
-| Markout | Where the price is some seconds after a fill |
-| Latency, p99 | Delay from signal to order; 99% of the delays are shorter than the p99 |
-| Funding | The regular payment between longs and shorts on a perpetual future |
-| Greeks | How an option's price reacts to price (delta, gamma), time (theta) and volatility (vega) |
-| Implied volatility | The volatility that explains an option's price |
-
-## Limits
-
-- **Tested mostly on simulated data and published examples.** Some skills have not been used on real data yet, and there may be bugs.
-- **HOLDS is not a promise.** It means no flaw was found in the data given. Paper trade first, then start small.
-- **Expect more "not proven".** A real but small edge with little data gets that answer too.
-- **Bad input gives bad output.** Wrong prices, fees or time stamps can still pass. So can answers that are not true, such as the number of versions tried.
-- **Claude can still make mistakes**, such as choosing the wrong inputs or leaving out a warning. Ask "what are the limits of this?" or "which checks did not run?".
-- Research tools, not financial advice.
-
-**Safety:** the code reads no keys, signs nothing and sends no orders. Network access happens only in the recorder and latency scripts, to the source in your connection file.
-
-## Files and tests
+## Repository and tests
 
 ```
-quant-<name>/SKILL.md        what Claude reads: when to use it, steps, limits
-quant-<name>/scripts/        the tested Python code
-quant-<name>/references/     longer guides, read only when needed
-quant-<name>/assets/         files to copy into a project
-tests/                       tests and the installer (not installed)
+quant-<name>/SKILL.md        protocol, function index, limitations
+quant-<name>/scripts/        implementations
+quant-<name>/references/     extended guidance, loaded on demand
+quant-<name>/assets/         templates to copy into a project
+tests/                       test suite and installer (not installed)
 ```
 
-Edit the skills here and run `python tests/install.py` again; changes in `~/.claude/skills` are overwritten.
+Edit the source here and reinstall; changes made in `~/.claude/skills` are overwritten.
 
 ```
 python -m pip install pytest pyyaml
 python tests/run_all.py
 ```
 
-The full run takes a few minutes. The tests compare the code with published values and with simulated data where the right answer is known: pure noise should be called real about as often as the chosen level allows, and a planted edge should be found. They also check that every function named in this file and in the skills exists, and that every method has its limits listed.
+The suite covers published reference values, empirical size and power on simulated data, interval coverage, and consistency between documentation and code: function signatures, documented limitations and the tables in this file.
