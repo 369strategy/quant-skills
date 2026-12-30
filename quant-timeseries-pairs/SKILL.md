@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-timeseries-pairs/s
 import tsa as ts
 ```
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Does this spread mean-revert?
 
 1. **Weights fixed in advance** (basis, funding, 1:1, 3x ETF): `ts.stationarity(spread)`.
@@ -23,6 +25,8 @@ import tsa as ts
 5. **Backtest** with `ts.zscore(spread, window=60)` (trailing only), then quant-backtest-validation.
 
 Many pairs: `ts.pairs_scan(log_prices)`. 50 names give 1,225 pairs and about 61 false hits at 5%, hence the correction. Three or more series: `ts.johansen(df)`.
+
+**Costs and latency first.** Before calling anything tradable, ask the user which exchange, broker or data feed they use, their fees, median and average spread, order size and latency (where it runs, median and p99 delay). Offer to pull the history, or to build a recorder if there is none, at the frequency they want: `costs-first.md` and `latency-first.md` in `~/.claude/skills/quant-microstructure/references/`.
 
 ## Trend or reversion in one price?
 
@@ -59,7 +63,7 @@ Forecasting the level of a series (SARIMAX and friends): quant-forecasting.
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
