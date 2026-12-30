@@ -1,6 +1,6 @@
 ---
 name: quant-forecasting
-description: "Forecasting and how to judge it: SARIMAX, naive benchmarks, rolling out-of-sample tests, Diebold-Mariano and Clark-West comparisons, Brier score with calibration, CRPS and prediction-interval checks. Use when predicting a time series, comparing forecasting models, or scoring probabilities, including whether a model beats market odds on Polymarket, Kalshi or a bookmaker."
+description: "Forecasting and how to judge it: SARIMAX, naive benchmarks, rolling out-of-sample tests, Diebold-Mariano and Clark-West comparisons, Brier score with calibration, CRPS and prediction-interval checks; points to GARCH volatility forecasts. Use when predicting a time series, comparing forecasting models, or scoring probabilities, including whether a model beats market odds on Polymarket, Kalshi or a bookmaker."
 ---
 
 # Forecasting
@@ -25,6 +25,10 @@ import forecast as fc
 4. **Outside variables** must be known at forecast time. Feeding actual future values is the classic SARIMAX look-ahead.
 
 An R-squared near 1 on price levels is the naive forecast in disguise. Judge on changes, against naive.
+
+## Volatility (GARCH)
+
+The code is in **quant-timeseries-pairs**: `garch` (forecast from today), `garch_forecasts` (walk-forward, for tests), `ewma_vol`, `regime_probabilities`, and `compare_vol_forecasts` to see which is better. Load that skill. Volatility is far easier to forecast than price direction.
 
 ## A probability
 
