@@ -51,15 +51,15 @@ def kelly_uncertain(p, p_se, price, fee=0.0, draws=20000, seed=0):
     return {"full": full, "shrink": float(s), "fraction": float(s * full)}
 
 
-def stake_against_market(p_model, p_mid, price, weight, weight_se, fee=0.0):
+def stake_against_market(p_model, p_mid, price, weight, weight_se, fee=0.0, conf=0.95):
     """Stake on a new contract at `price` (the ask), given what history says the model is worth next
     to the market: weight and weight_se from market_weight(). proven=False means the weight is not
-    clearly above zero and the stake is 0; if_true is then the size IF the estimate were right."""
+    clearly above zero at the certainty `conf` and the stake is 0; if_true is then the size IF the estimate were right."""
     L = lambda q: np.log(q / (1 - q))
     p = float(shrunk_probability(p_model, p_mid, np.clip(weight, 0, 1)))
     se = abs(L(p_model) - L(p_mid)) * weight_se * p * (1 - p)
     k = kelly_uncertain(p, max(se, 1e-4), price, fee)["fraction"]
-    ok = bool(weight > 1.96 * weight_se)
+    ok = bool(weight > stats.norm.ppf(.5 + conf / 2) * weight_se)
     return {"fraction": k if ok else 0.0, "proven": ok, "p": p, "p_se": se, "if_true": k}
 
 
@@ -78,10 +78,10 @@ def kelly_outcomes(probs, prices, budget=1.0):
     return {"fractions": x, "growth": -f(x), "total": x.sum()}
 
 
-def kelly_empirical(r, clusters=None, reps=2000, seed=0):
+def kelly_empirical(r, clusters=None, reps=2000, seed=0, conf=0.95):
     """Growth-optimal fraction from observed returns per unit staked (fat tails included).
     full: treats the sample as the truth. cautious: 20th percentile over resamples, and 0 unless
-    the mean is significantly positive (two-sided 5%, cluster t-test). clusters: bets that resolve
+    the mean is positive at the certainty `conf` (two-sided, cluster t-test). clusters: bets that resolve
     together. Losses worse than any seen are not in here, so full is a ceiling."""
     s0 = pd.Series(np.asarray(r, float))
     ids = np.arange(len(s0)) if clusters is None else pd.factorize(np.asarray(clusters))[0]
@@ -90,7 +90,7 @@ def kelly_empirical(r, clusters=None, reps=2000, seed=0):
     G = len(groups)
     e = np.bincount(ids, weights=x - x.mean())
     se = np.sqrt(G / (G - 1) * (e ** 2).sum()) / len(x) if G > 1 else np.inf
-    proven = bool(x.mean() > stats.t.ppf(.975, G - 1) * se) if G > 1 else False
+    proven = bool(x.mean() > stats.t.ppf(.5 + conf / 2, G - 1) * se) if G > 1 else False
 
     def best(s):
         if s.mean() <= 0:

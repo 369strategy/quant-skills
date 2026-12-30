@@ -12,11 +12,13 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-bet-sizing/scripts
 import sizing as sz
 ```
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Pick
 
 | Situation | Call |
 |---|---|
-| Contract paying 0 or 1 (Polymarket, Kalshi) | `sz.kelly_binary(p, price, fee)`; add `no_price` (the real NO ask) to consider the other side |
+| Contract paying 0 or 1 (prediction markets) | `sz.kelly_binary(p, price, fee)`; add `no_price` (the real NO ask) to consider the other side |
 | Your model against a market price, with past forecasts | `sz.stake_against_market(p_model, p_mid, ask, weight, weight_se)` |
 | Win a, lose b | `sz.kelly_odds(p, win, loss)` |
 | Probability is an estimate (nearly always) | `sz.kelly_uncertain(p, p_se, price)`, after correcting p for bias |
@@ -34,19 +36,21 @@ import sizing as sz
 3. **Size**, then take the smallest of: the result, liquidity in the book, position cap, and what the drawdown limit allows.
 4. **Tell the user the pain**: full Kelly loses 50% of the bankroll at some point with probability about 50%, and 30% with probability about 70%. Half Kelly keeps about 3/4 of the growth for half the swings.
 
+**Costs and latency first.** Before calling anything tradable, ask the user which exchange, broker or data feed they use, their fees, median and average spread, order size and latency (where it runs, median and p99 delay). Offer to pull the history, or to build a recorder if there is none, at the frequency they want: `costs-first.md` and `latency-first.md` in `~/.claude/skills/quant-microstructure/references/`.
+
 ## Why full Kelly is too much
 
 Betting twice Kelly gives zero growth, more than that loses money. Since p is estimated, and picked because it looked good, the true edge is smaller than it seems and "full Kelly" is really over-betting. Quarter to half is normal.
 
 - Bankroll means money you would truly refill from, not the balance on one venue.
 - Correlated bets are one bet. Ten markets on one election: `kelly_portfolio` with joint scenarios, or `kelly_outcomes`.
-- Losses larger than any in the history are not in `kelly_empirical`. Add a gap or liquidation scenario by hand before levering.
+- Losses larger than any in the history are not in `kelly_empirical`. Before levering, run `liquidation_chance` and `crash_cases` in quant-scenarios.
 
 This is arithmetic on the user's inputs, not advice on what to trade.
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
