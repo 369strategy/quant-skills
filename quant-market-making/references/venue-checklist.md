@@ -45,7 +45,7 @@ Fill in every row before quoting. "Measured" means tested on the venue with reco
 
 - [ ] Real update rate of book, best bid/offer, trades. Measured median and p99 gap.
 - [ ] Sequence numbers? Snapshot after reconnect?
-- [ ] Server region, your round trip median and p99.
+- [ ] Server region, your round trip median and p99 (`measure_latency.py` in quant-microstructure, on the machine that will trade).
 - [ ] Is the reference venue ahead, and by how long? (`lead_lag` in quant-microstructure.) If your round trip is longer than the lead, your quotes are the ones picked off.
 
 ## The market itself
