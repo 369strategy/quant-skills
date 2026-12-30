@@ -14,6 +14,21 @@ import options as op, option_models as om, option_book as ob
 
 T is in years of 365 days, to the minute for short expiries. Vols are annual (0.6 = 60%).
 
+## Ask first
+
+Before testing, judging, sizing or recording anything that trades, ask the user in ONE message, with the question tool if there is one (in rounds if it limits the number). Skip what this conversation or the project already answers, and repeat those values back. Offer options and say what each means, but the user decides: never pick an exchange, a recording frequency or a certainty for them. Ask as well for any rule of the strategy that is not defined in numbers ("thin", "a few seconds").
+
+1. **Source**: which exchange, broker or data feed?
+2. **Fees**: maker and taker, which tier? Market or limit orders?
+3. **Spread**: median and average, for these assets at the hours traded?
+4. **Order size** in dollars?
+5. **Latency**: where will it run (this computer, a server, which region), and what are the median and p99 delay from decision to order at the source?
+6. **Data**: may I pull the price, spread and slippage history that source offers? If it has none: do you want a recorder, for that source or another one you name? May I test the delay from the machine that will trade?
+7. **Recording**, only when one is wanted: how often (every change, every second, every minute, any number) and for how long?
+8. **Certainty**: how sure must the result be, one level or several (90%, 95%, 99%, any number)? Ask this every time, also when everything else is known.
+
+Then follow `~/.claude/skills/quant-microstructure/references/costs-first.md`, `~/.claude/skills/quant-microstructure/references/latency-first.md` and `~/.claude/skills/quant-review/references/certainty.md`: how to get the data, how to build the recorder, and what to do without an answer. Never assume zero cost or zero delay, and never present a guess as measured.
+
 ## Which tool
 
 | Question | Call |
@@ -90,7 +105,7 @@ Use them to interpolate between quotes, to price odd payoffs consistently, or to
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
