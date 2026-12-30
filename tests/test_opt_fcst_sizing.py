@@ -60,7 +60,7 @@ def test_sarimax():
     t = C.rolling_origin(pd.Series(y), {"naive": C.naive, "mean": C.historical_mean, "ar": C.sarimax((1, 0, 0), trend="c")}, initial=300, step=3); c = C.compare_forecasts(t); assert c.loc["ar", "rmse"] < c.loc["mean", "rmse"] and c.loc["ar", "p_better"] < .05
 
 def test_brier():
-    p = RNG(3).choice([.1, .3, .5, .8], 5000); y = (RNG(4).random(5000) < p).astype(float); b = C.brier(p, y); assert np.isclose(b["brier"], b["reliability"] - b["resolution"] + b["uncertainty"]) and b["reliability"] < .001 and ((b["table"]["lo95"] < b["table"]["forecast"]) & (b["table"]["forecast"] < b["table"]["hi95"])).sum() >= 3
+    p = RNG(3).choice([.1, .3, .5, .8], 5000); y = (RNG(4).random(5000) < p).astype(float); b = C.brier(p, y); assert np.isclose(b["brier"], b["reliability"] - b["resolution"] + b["uncertainty"]) and b["reliability"] < .001 and ((b["table"]["lo"] < b["table"]["forecast"]) & (b["table"]["forecast"] < b["table"]["hi"])).sum() >= 3
     assert np.isclose(C.brier([.9, .1], [1, 0])["brier"], .01) and np.isclose(C.brier([.5] * 4, [1, 0, 1, 0])["skill"], 0)
 
 def test_calibration():

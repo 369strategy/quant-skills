@@ -53,3 +53,8 @@ def test_trades(capsys):
     i, how = V.trade_events([0, 2, 10, 11], [5, 3, 12, 20]); assert i.tolist() == [1, 1, 2, 2]
     i, _ = V.trade_events(pd.to_datetime(["2024-01-05", "2024-01-01"]), pd.to_datetime(["2024-01-06", "2024-01-02"])); assert i.tolist() == [2, 1]
     with pytest.raises(ValueError, match="exit"): V.trade_events([5], [4])
+
+def test_costs_of_a_trade_list():
+    g = np.random.default_rng(0); t = pd.DataFrame({"pnl": g.normal(.3, 1, 200), "entry": IX[:200], "exit": IX[:200]}); f = lambda r: r["table"].set_index("check").loc["costs"]
+    a = V.full_review(252, trades=t, n_trials=1); assert f(a).status == "NOT RUN" and "ASK" in f(a).finding and f"{t.pnl.mean():.4g}" in f(a).finding and "costs" in a["verdict"] + str(set(a["not_checked"].check))
+    assert "NOT used" in f(V.full_review(252, trades=t, n_trials=1, cost_bps=5)).finding and f(V.full_review(252, trades=t.assign(pnl=t.pnl - 1), n_trials=1)).status == "FAIL"

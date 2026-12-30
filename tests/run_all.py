@@ -19,7 +19,7 @@ def run(c): return subprocess.run(pt + ["-s", "--tb=short", "--durations=1"] + c
 with ThreadPoolExecutor(workers) as ex: res = list(ex.map(run, chunks))
 passed = sum(int(m) for r in res for m in re.findall(r"(\d+) passed", r.stdout))
 for r in res:
-    if r.returncode: print(r.stdout)
+    if r.returncode: print(f"GROUP FAILED, exit code {r.returncode}: {' '.join(r.args[8:])}\n{r.stdout}\n{r.stderr[-2000:]}")
     else: print("\n".join(l.lstrip(".") for l in r.stdout.splitlines() if l.lstrip(".").startswith("@") and "-v" in sys.argv))
 print("slowest:", sorted((float(a), b) for r in res for a, b in re.findall(r"([\d.]+)s call\s+\S+::(\S+)", r.stdout))[-4:])
 print(f"\n{passed} of {len(ids)} tests passed in {time.time() - t:.0f}s")

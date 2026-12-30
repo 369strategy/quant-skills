@@ -8,7 +8,7 @@ for f in ROOT.glob("quant-*/scripts/*.py"):
     m = importlib.import_module(f.stem)
     for n, o in vars(m).items():
         if not n.startswith("_") and getattr(o, "__module__", "") == f.stem: FN[n] = (f.parent.parent.name, o)
-ALIAS = {"rv": "review", "st": "stat_tests", "bt": "backtest_checks", "ts": "tsa", "fr": "factor_risk", "mm": "micro", "mx": "mm_exec", "sm": "stoch", "dt": "dists", "op": "options", "om": "option_models", "ob": "option_book", "fc": "forecast", "sz": "sizing", "ec": "econ", "pa": "paper_analysis"}
+ALIAS = {"rv": "review", "st": "stat_tests", "bt": "backtest_checks", "ts": "tsa", "fr": "factor_risk", "mm": "micro", "tc": "trade_costs", "la": "latency", "sc": "scenarios", "mx": "mm_exec", "sm": "stoch", "dt": "dists", "op": "options", "om": "option_models", "ob": "option_book", "fc": "forecast", "sz": "sizing", "ec": "econ", "pa": "paper_analysis"}
 
 def calls(text):
     for b in re.findall(r"```python\n(.*?)```", text, re.S):
@@ -59,3 +59,19 @@ def test_limits_cover_every_method(d):
 def test_limits_name_the_models():
     x = " ".join((d / "SKILL.md").read_text(encoding="utf-8").split("## Limits: warn about these")[1] for d in SK)
     for m in ("Kyle", "Glosten-Milgrom", "Roll", "Avellaneda-Stoikov", "Almgren-Chriss", "Obizhaeva-Wang", "Brownian", "poisson", "hawkes", "markov", "stochastic calculus", "stochastic control", "Barra", "garch", "sarimax", "generalized Pareto", "black_scholes", "kelly", "brier"): assert m in x, m
+
+def test_the_user_is_asked_first():
+    """source, costs, latency, frequency and certainty are the user's: asked for, never filled in"""
+    for d in SK:
+        t = (d / "SKILL.md").read_text(encoding="utf-8")
+        assert "certainty.md" in t and "one level or several" in t, d.name
+        if d.name in {"quant-review", "quant-backtest-validation", "quant-paper-trading", "quant-market-making", "quant-options", "quant-microstructure"}: assert all(w in t for w in ("## Ask first", "**Source**", "**Fees**", "median and average", "**Order size**", "**Latency**", "median and p99", "do you want a recorder", "how often", "**Certainty**", "costs-first.md", "latency-first.md")), d.name
+        elif d.name in {"quant-timeseries-pairs", "quant-factor-risk", "quant-bet-sizing", "quant-forecasting"}: assert "**Costs and latency first.**" in t and "which exchange, broker or data feed" in t and "at the frequency they want" in t, d.name
+    assert all((ROOT / f"quant-microstructure/references/{x}-first.md").exists() for x in ("costs", "latency"))
+
+def test_no_exchange_is_built_in():
+    names = re.compile("hyperliquid|binance|bybit|okx|coinbase|kraken|deribit|polymarket|kalshi|bitstamp|bitget|kucoin|interactive ?brokers|alpaca", re.I)
+    for f in [*ROOT.glob("quant-*/scripts/*.py"), *ROOT.glob("quant-*/assets/*.py"), *ROOT.glob("quant-microstructure/**/*.md"), *ROOT.glob("quant-*/SKILL.md")]: assert not names.search(f.read_text(encoding="utf-8")), (f, names.search(f.read_text(encoding="utf-8")))
+    for script in ("record_book.py", "record_quotes.py"):
+        x = (ROOT / "quant-microstructure/scripts" / script).read_text(encoding="utf-8")
+        for a in ("--every", "--minutes", "--source"): assert re.search(rf'"{a}"[^\n]*required=True', x), (script, a)
