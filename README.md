@@ -30,13 +30,13 @@ It can check more if you give it: trades or returns, prices and positions, real 
 | `quant-review` | Start here. Runs every test and bias check the data allows, and picks the other skills |
 | `quant-stat-tests` | Real or luck: t-tests, ANOVA, F, chi-square, permutation, Sharpe, bootstrap, many tests at once |
 | `quant-backtest-validation` | Look-ahead, survivorship, costs, overfitting, robustness |
-| `quant-timeseries-pairs` | Stationarity, cointegration, half-life, GARCH, breaks and regimes |
+| `quant-timeseries-pairs` | Stationarity, cointegration, half-life, GARCH forecasts, breaks and regimes |
 | `quant-factor-risk` | Signal tests, alpha and beta, Barra-style risk, portfolio weights |
 | `quant-regression-causal` | Multifactor regression, endogeneity, event studies |
 | `quant-forecasting` | SARIMAX, Brier score, calibration, model against market odds |
 | `quant-distributions-tails` | Distribution fitting, mixtures, extreme values |
 | `quant-stochastic-models` | Brownian motion, Poisson, Hawkes, Markov, stochastic control |
-| `quant-options` | Black-Scholes, Greeks, smile, implied probabilities |
+| `quant-options` | Black-Scholes, American, touch and barrier options, smiles, Heston and jumps, strategies, stress grids, volatility premium |
 | `quant-bet-sizing` | Kelly and safer versions, drawdown |
 | `quant-microstructure` | Spreads, markouts, order flow, Kyle, Glosten-Milgrom, Roll |
 | `quant-market-making` | Avellaneda-Stoikov, Almgren-Chriss, Obizhaeva-Wang, new-venue checklist |
