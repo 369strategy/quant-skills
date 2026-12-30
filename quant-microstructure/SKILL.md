@@ -1,6 +1,6 @@
 ---
 name: quant-microstructure
-description: "Market microstructure measurement from trades and quotes: spreads, markouts, adverse selection, order-flow imbalance, price impact, lead-lag and price discovery between venues, with the Roll, Kyle, Glosten-Milgrom and Hasbrouck models. Use when analysing order books, tick or trade data, toxic flow, who moves first between exchanges, why fills lose money, or whether a spread covers informed trading."
+description: "Trading costs and latency: spread and slippage by order size from order books, recorders for any exchange, broker or feed, delay to an exchange and what being late costs. Also market microstructure measurement from trades and quotes: spreads, markouts, adverse selection, order-flow imbalance, price impact, lead-lag and price discovery between venues, with the Roll, Kyle, Glosten-Milgrom and Hasbrouck models. Use when analysing order books, tick or trade data, toxic flow, who moves first between exchanges, why fills lose money, or whether a spread covers informed trading."
 ---
 
 # Market microstructure
@@ -11,6 +11,50 @@ np.set_printoptions(legacy="1.25")                    # plain numbers when print
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-microstructure/scripts"))
 import micro as mm
 ```
+
+## Ask first
+
+Before testing, judging, sizing or recording anything that trades, ask the user in ONE message, with the question tool if there is one (in rounds if it limits the number). Skip what this conversation or the project already answers, and repeat those values back. Offer options and say what each means, but the user decides: never pick an exchange, a recording frequency or a certainty for them. Ask as well for any rule of the strategy that is not defined in numbers ("thin", "a few seconds").
+
+1. **Source**: which exchange, broker or data feed?
+2. **Fees**: maker and taker, which tier? Market or limit orders?
+3. **Spread**: median and average, for these assets at the hours traded?
+4. **Order size** in dollars?
+5. **Latency**: where will it run (this computer, a server, which region), and what are the median and p99 delay from decision to order at the source?
+6. **Data**: may I pull the price, spread and slippage history that source offers? If it has none: do you want a recorder, for that source or another one you name? May I test the delay from the machine that will trade?
+7. **Recording**, only when one is wanted: how often (every change, every second, every minute, any number) and for how long?
+8. **Certainty**: how sure must the result be, one level or several (90%, 95%, 99%, any number)? Ask this every time, also when everything else is known.
+
+Then follow `references/costs-first.md`, `references/latency-first.md` and `~/.claude/skills/quant-review/references/certainty.md`: how to get the data, how to build the recorder, and what to do without an answer. Never assume zero cost or zero delay, and never present a guess as measured.
+
+## Measure spread and slippage
+
+No exchange, broker or feed is built in. Write a connection file for the one the user chose from `assets/source_template.py`, test it, then record at the frequency they asked for (`--every 0` = every change):
+
+```bash
+python ~/.claude/skills/quant-microstructure/scripts/check_source.py --source my_source.py --symbol SYMBOL
+python ~/.claude/skills/quant-microstructure/scripts/record_book.py --source my_source.py --symbols SYMBOL --every SECONDS --minutes MINUTES --out books.jsonl
+```
+
+```python
+import trade_costs as tc
+books = tc.load_books("books.jsonl", sym="SYMBOL")
+q = tc.quotes(books)
+tc.spread_stats(q.ts, q.bid, q.ask)                    # median, average, p90, by hour; also for any ts/bid/ask file
+tc.slippage_table(books, sizes=[1000, 10000, 50000])   # cost of a market order by size
+tc.cost_per_side(books, size=10000, fee_bp=4.5)        # typical, average, bad, and what the recording misses
+tc.cost_range(books, size=10000, fee_bp=4.5, conf=[0.90, 0.99])   # how sure is the average, at the levels the user chose
+tc.cost_from_fills(price, side, mid, size, fee)        # the user's own fills: the best evidence
+```
+
+## Measure latency
+
+```bash
+python ~/.claude/skills/quant-microstructure/scripts/measure_latency.py --source my_source.py --symbol SYMBOL --requests 1000 --out latency.json
+python ~/.claude/skills/quant-microstructure/scripts/record_quotes.py --source my_source.py --symbol SYMBOL --every 0 --minutes MINUTES --out quotes.csv
+```
+
+Run it on the machine that will trade. Then, with `import latency as la`: `la.delay_cost(quote_time, mid, decided, side)` for takers, `la.stale_quote_risk(quote_time, bid, ask)` for makers, `la.delay_budget(cost_table, edge_bp)` for the longest delay the edge survives, `la.order_latency(decided=d, sent=s, filled=f)` for the bot's own log. Details and when it matters: `references/latency-first.md`.
 
 ## Before any number
 
@@ -48,7 +92,7 @@ Quoting and execution: quant-market-making. Arrival clustering (Hawkes): quant-s
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
@@ -64,3 +108,15 @@ End every answer that uses this skill with **Limits**: the one to three rows bel
 | `lead_lag` | comparable clocks | your own network delay looks like a lead; a lead under your latency cannot be traded |
 | `price_discovery` (Hasbrouck share) | same asset, synchronous prices | wide bounds with slow sampling; the busier feed looks like the leader |
 | `hasbrouck_impact` | linear, stable; price does not move flow within a step | too strong with coarse bars |
+| `record_book.py`: `record`, `record_stream`, `snapshot`, `load_source`, `get_json`, `load_books` | snapshots at the frequency asked for, visible levels only | misses what happens between snapshots and hidden orders; too slow to simulate a market maker |
+| `check_source.py`: `check_source` | a few seconds of data | finds swapped sides and wrong time units; a wrong quantity unit only shows when compared with the source's website |
+| `cost_range` | hours are like independent draws, the recorded days are like the future | too narrow when a wild week is missing; more snapshots per minute add almost nothing |
+| `spread_stats`, `quotes` | the recorded hours are like the hours traded | too low without nights, weekends, news and crashes |
+| `book_slippage`, `slippage_table`, `cost_per_side` | the book stands still while you trade; one order at a time | too low for repeated orders, delays and thin books; quotes vanish when everybody sells |
+| `cost_from_fills` | the mid at decision time is right; only orders that filled | flatters limit orders: the ones that ran away are missing |
+| `measure_latency.py`: `measure`, `ping`, `feed_age`, `summary`, `open_feed`, `WebSocket` | this machine, these minutes, public requests | a real order is slower (checks, queue, matching), and worst in busy markets; feed age is only as good as the clock comparison |
+| `record_quotes.py`: `record_quotes` | best prices only, no sizes; holes after a dropped line | feeds that bundle updates hide the fastest moves |
+| `delay_cost` | your order does not move the price, quotes keep up with the delay | too low in thin books and with slow quotes; few signals give a wide interval |
+| `delay_budget` | straight lines between measured delays, one edge for all trades | a rough limit; the best trades are often the most urgent |
+| `stale_quote_risk` | always quoting at the best price, everyone faster hits you | shows the danger, not the realised loss: use `markouts` on real fills |
+| `order_latency` | all stages on one clock | mixing the exchange's clock with yours gives nonsense, often negative |
