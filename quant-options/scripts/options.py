@@ -118,6 +118,74 @@ def density(sm, K):
     return (_smile_call(sm, K - h) - 2 * _smile_call(sm, K) + _smile_call(sm, K + h)) / h ** 2
 
 
+def smile_delta(sm, K, kind="call", rule="sticky_moneyness"):
+    """Forward delta allowing for the smile to move with the price. sticky_strike: each strike
+    keeps its vol (plain delta). sticky_moneyness: the smile travels with the price, so with a
+    falling skew the delta is larger. Which one holds is an empirical question for your market."""
+    if rule not in ("sticky_strike", "sticky_moneyness"):
+        raise ValueError("rule is 'sticky_strike' or 'sticky_moneyness'")
+    g = black_scholes(sm["F"], K, sm["T"], sm["vol"](K), kind=kind)
+    slope = (sm["vol"](K * 1.0001) - sm["vol"](K * 0.9999)) / (K * 2e-4)
+    return g["delta"] - (g["vega"] * slope * K / sm["F"] if rule == "sticky_moneyness" else 0.0)
+
+
+def calendar_check(smiles, width=1.0, points=41):
+    """Do several fit_smile() results fit together? Total variance at the same moneyness must not
+    fall with expiry. width: how far to look, in standard deviations of the FIRST expiry."""
+    sm = sorted(smiles, key=lambda x: x["T"])
+    bad = []
+    for a, b in zip(sm, sm[1:]):
+        k = np.linspace(-width, width, points) * float(a["vol"](a["F"])) * np.sqrt(sm[0]["T"])
+        gap = b["vol"](b["F"] * np.exp(k)) ** 2 * b["T"] - a["vol"](a["F"] * np.exp(k)) ** 2 * a["T"]
+        if gap.min() < -1e-10:
+            bad.append({"T1": a["T"], "T2": b["T"], "worst_strike": float(b["F"] * np.exp(k[gap.argmin()])), "variance_gap": float(gap.min())})
+    return {"clean": not bad, "violations": bad}
+
+
+def smile_at(smiles, T):
+    """Smile for an expiry BETWEEN listed ones: total variance interpolated at equal moneyness,
+    forward log-linear. Works with prob_above() and density(). It spreads variance evenly over
+    time: wrong when a scheduled event sits on one side of T."""
+    sm = sorted(smiles, key=lambda x: x["T"])
+    if not sm[0]["T"] <= T <= sm[-1]["T"]:
+        raise ValueError("T is outside the listed expiries: that would be extrapolation")
+    j = min(max(int(np.searchsorted([x["T"] for x in sm], T)), 1), len(sm) - 1)
+    a, b = sm[j - 1], sm[j]
+    u = (T - a["T"]) / (b["T"] - a["T"])
+    F = float(np.exp((1 - u) * np.log(a["F"]) + u * np.log(b["F"])))
+
+    def vol(K):
+        m = np.asarray(K, float) / F
+        return np.sqrt(((1 - u) * a["vol"](a["F"] * m) ** 2 * a["T"] + u * b["vol"](b["F"] * m) ** 2 * b["T"]) / T)
+    return {"F": F, "T": T, "vol": vol}
+
+
+def forward_vol(T1, vol1, T2, vol2):
+    """Volatility the market prices BETWEEN two expiries (same moneyness). NaN: the variance in
+    between would be negative, so quotes are stale or not comparable."""
+    v = (vol2 ** 2 * T2 - vol1 ** 2 * T1) / (T2 - T1)
+    return float(np.sqrt(v)) if v >= 0 else np.nan
+
+
+def event_move(T, vol, base_vol, event_days=1.0):
+    """Move priced in for one scheduled event (earnings, data, an unlock) inside an expiry. vol:
+    at-the-money implied of the expiry that contains it; base_vol: vol of an ordinary day, from
+    expiries without the event. Very sensitive to base_vol: try two values."""
+    v = vol ** 2 * T - base_vol ** 2 * (T - event_days / 365)
+    sd = np.sqrt(v) if v >= 0 else np.nan
+    return {"sd": float(sd), "expected_abs_move": float(sd * np.sqrt(2 / np.pi))}
+
+
+def coin_settled(S, K, T, sigma, kind="call"):
+    """Inverse options (premium and payoff in the coin, as on the large crypto venues). S is the
+    FORWARD for that expiry. delta_usd: hedge if you count in dollars; delta_coin: hedge if you
+    count in coins (delta minus the premium in coins). Mixing them up is the usual hedging error."""
+    g = black_scholes(S, K, T, sigma, kind=kind)
+    c = g["price"] / S
+    return {"price_coin": c, "price_usd": g["price"], "delta_usd": g["delta"], "delta_coin": g["delta"] - c,
+            "gamma": g["gamma"], "vega_usd": g["vega"], "theta_usd": g["theta"]}
+
+
 def model_free_vol(strikes, otm_prices, F, T, discount=1.0):
     """VIX-style volatility from out-of-the-money prices (puts below F, calls above). Truncated
     strike range biases it DOWN; `tail_gap` shows how much price is left at the edges."""
