@@ -8,7 +8,7 @@ for f in ROOT.glob("quant-*/scripts/*.py"):
     m = importlib.import_module(f.stem)
     for n, o in vars(m).items():
         if not n.startswith("_") and getattr(o, "__module__", "") == f.stem: FN[n] = (f.parent.parent.name, o)
-ALIAS = {"rv": "review", "st": "stat_tests", "bt": "backtest_checks", "ts": "tsa", "fr": "factor_risk", "mm": "micro", "mx": "mm_exec", "sm": "stoch", "dt": "dists", "op": "options", "fc": "forecast", "sz": "sizing", "ec": "econ", "pa": "paper_analysis"}
+ALIAS = {"rv": "review", "st": "stat_tests", "bt": "backtest_checks", "ts": "tsa", "fr": "factor_risk", "mm": "micro", "mx": "mm_exec", "sm": "stoch", "dt": "dists", "op": "options", "om": "option_models", "ob": "option_book", "fc": "forecast", "sz": "sizing", "ec": "econ", "pa": "paper_analysis"}
 
 def calls(text):
     for b in re.findall(r"```python\n(.*?)```", text, re.S):
