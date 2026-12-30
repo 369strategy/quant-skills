@@ -59,7 +59,7 @@ Using several skills: take the limits from the tables of all of them, and still 
 | Quoting, execution, new venue, volume farming | quant-market-making |
 | Paths, barriers, Hawkes, Markov, control | quant-stochastic-models |
 | Distributions, crash risk, VaR | quant-distributions-tails |
-| Options, smile, implied probability | quant-options |
+| Options: prices, smile, strategies, touch and range bets, selling volatility | quant-options |
 | Predicting, SARIMAX, Brier, beating the market's odds | quant-forecasting |
 | Kelly, stake, leverage, drawdown | quant-bet-sizing |
 | Regression, does X cause Y, event study | quant-regression-causal |
