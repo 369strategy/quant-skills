@@ -14,6 +14,8 @@ import factor_risk as fr
 
 Panels are dates x assets. Signals are dated when known; `forward_returns` skips a bar by default so the signal's own close is not traded.
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Does a signal rank assets?
 
 ```python
@@ -25,6 +27,8 @@ fr.fama_macbeth(fwd, {"mom": mom, "carry": carry}, horizon=5)
 ```
 
 Mean IC of 0.02-0.05 is good. Above 0.15 look for look-ahead first. Ignoring overlap turns 5% false positives into about 50%.
+
+**Costs and latency first.** Before calling anything tradable, ask the user which exchange, broker or data feed they use, their fees, median and average spread, order size and latency (where it runs, median and p99 delay). Offer to pull the history, or to build a recorder if there is none, at the frequency they want: `costs-first.md` and `latency-first.md` in `~/.claude/skills/quant-microstructure/references/`.
 
 ## Alpha or beta?
 
@@ -61,7 +65,7 @@ Check the model before trusting it: `fr.bias_statistic(portfolio_returns, foreca
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
