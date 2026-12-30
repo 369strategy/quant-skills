@@ -5,19 +5,21 @@ import sys
 import numpy as np
 import pandas as pd
 
-for _s in ("quant-backtest-validation", "quant-stat-tests"):
+for _s in ("quant-backtest-validation", "quant-stat-tests", "quant-scenarios"):
     _p = str(pathlib.Path(__file__).resolve().parents[2] / _s / "scripts")
     if _p not in sys.path:
         sys.path.append(_p)
 import backtest_checks as bt
+import scenarios as sc
 import stat_tests as st
 
 ESSENTIAL = ("bad prices", "survivorship", "look-ahead", "costs", "against holding", "luck", "number of tries")
 NEEDS = {"bad prices": "prices", "survivorship": "membership (asset, start, end as it was at the time)", "look-ahead": "signal_fn and its data",
-         "same-bar trading": "net, weights and returns", "late execution": "weights and returns", "costs": "weights, returns and cost_bps",
+         "same-bar trading": "net, weights and returns", "late execution": "weights and returns", "costs": "weights, returns and cost_bps: ASK for fees, median and average spread, or measure them (costs-first.md in quant-microstructure)",
          "against holding": "returns of the assets traded", "luck": "net or trades", "number of tries": "trial_returns (every variant tried) or n_trials",
          "timing": "weights and returns", "stable over time": "two years of net", "few big winners": "trades, or 24 months of net",
-         "parameters": "param_fn and params", "after tuning": "tuned_until", "groups": "trades and by"}
+         "parameters": "param_fn and params", "after tuning": "tuned_until", "groups": "trades and by",
+         "stress test": "weights and returns: what does a crash do to the positions? (quant-scenarios)"}
 
 
 def trade_events(entry, exit):
@@ -44,7 +46,7 @@ def trade_events(entry, exit):
 
 def full_review(periods_per_year, net=None, weights=None, returns=None, prices=None, cost_bps=None, funding=None, delay=1,
                 trades=None, by=(), membership=None, signal_fn=None, data=None, run_fn=None, n_listed=None,
-                trial_returns=None, n_trials=None, param_fn=None, params=None, tuned_until=None, stated=None):
+                trial_returns=None, n_trials=None, param_fn=None, params=None, tuned_until=None, stated=None, conf=None):
     """Pass everything you have; each input unlocks checks.
 
     net: strategy return per period after costs. weights, returns: dates x assets; weights.loc[t] is
@@ -56,17 +58,25 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
     tuned_until: last date used to choose rules. stated: {"check name": "reason"} for a check that does
     not apply, e.g. {"survivorship": "BTC and ETH only, fixed before the test"}; shown as STATED.
 
-    Returns verdict, table (check, status, finding), not_checked and limits (pass these on). FAIL = a flaw that breaks the
+    conf: how certain the user wants to be, one level or several: .95 or [.90, .95, .99]. ASK; without it .95 is
+    used and the result says so. Several levels give one verdict each; report all of them, chosen before looking.
+    It moves "against holding", "luck", "number of tries" and "groups"; warnings about weaknesses keep a fixed 5%.
+
+    Returns verdict, table (check, status, finding), not_checked and limits (pass these on), verdicts and statuses (one per level). FAIL = a flaw that breaks the
     result. NOT PROVEN = could be luck, market exposure or selection. WARN = look at it."""
     if net is None and trades is None and (weights is None or (returns is None and prices is None)):
         raise ValueError("give net, trades, or weights with returns or prices")
+    levels = sorted({float(c) / 100 if c > 1 else float(c) for c in np.atleast_1d(.95 if conf is None else conf)})
+    if not levels or levels[0] < .5 or levels[-1] >= 1:
+        raise ValueError("conf: levels between .5 and 1, such as .95 or [.9, .99]")
+    top, pct = levels[-1], lambda c: f"{c * 100:g}%"
     rows, stated, k = {}, dict(stated or {}), np.sqrt(periods_per_year)
     unknown = set(stated) - set(NEEDS)
     if unknown:
         raise ValueError(f"stated: unknown check {sorted(unknown)}; names are {list(NEEDS)}")
 
-    def put(name, status, finding):
-        rows[name] = (status, finding)
+    def put(name, status, finding):                   # status: a word, or a function of the certainty
+        rows[name] = (status if callable(status) else lambda c, s=status: s, finding)
 
     def attempt(name, fn):
         try:
@@ -146,9 +156,8 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
             nonlocal hold, beta
             v = bt.versus_holding(net, returns, periods_per_year, allow_jumps=True)
             hold, beta = returns.mean(axis=1), v["beta"]
-            good = v["alpha_ann"] > 0 and v["alpha_p"] < .05
-            put("against holding", "OK" if good else "NOT PROVEN", f"Sharpe {v['sharpe']:.2f}, just holding {v['sharpe_holding']:.2f}; extra return {v['alpha_ann']:+.1%} a year after market exposure, p = {v['alpha_p']:.3f}")
-        if rows.get("bad prices", ("",))[0] == "FAIL":
+            put("against holding", lambda c: "OK" if v["alpha_ann"] > 0 and v["alpha_p"] < 1 - c else "NOT PROVEN", f"Sharpe {v['sharpe']:.2f}, just holding {v['sharpe_holding']:.2f}; extra return {v['alpha_ann']:+.1%} a year after market exposure, p = {v['alpha_p']:.3f}")
+        if "bad prices" in rows and rows["bad prices"][0](top) == "FAIL":
             put("against holding", "ERROR", "not computed: the prices contain impossible jumps")
         else:
             attempt("against holding", against)
@@ -173,16 +182,17 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
             p = m["p_signflip"] if G < 30 else m["p"]
             what = f"{len(x)} trades = {G} independent events ({how}); mean {m['mean']:+.4g} per trade, p = {p:.3f} (plain t-test: {naive:.3f})"
             sd_eff = m["se"] * np.sqrt(G)
-            more = f"; smallest mean this data could show: {st.min_detectable_mean(sd_eff, G):.4g}"
+            more = f"; smallest mean this data could show: {st.min_detectable_mean(sd_eff, G, alpha=1 - top):.4g}"
         else:
             if len(net) < 30:
                 return put("luck", "NOT PROVEN", f"{len(net)} periods: too few for any test")
             m = st.mean_test(net, serial=True)
             s = st.sharpe_test(net, periods_per_year)
             p, sr = m["p"], s["sharpe_ann"]
-            what = f"{s['years']:.1f} years, Sharpe {sr:.2f}, 95% range {s['ci_ann'][0]:.2f} to {s['ci_ann'][1]:.2f}, p = {p:.3f} (plain t-test: {st.mean_test(net)['p']:.3f})"
-            more = f"; a true Sharpe of {sr:.2f} needs about {st.years_needed(sr):.0f} years" if sr > .05 else ""
-        put("luck", "FAIL" if m["mean"] <= 0 else "OK" if p < .05 else "NOT PROVEN", ("loses money: " if m["mean"] <= 0 else "") + what + (more if m["mean"] > 0 and p >= .05 else ""))
+            ranges = ", ".join("{} range {:.2f} to {:.2f}".format(pct(c), *st.sharpe_test(net, periods_per_year, conf=c)["ci_ann"]) for c in levels)
+            what = f"{s['years']:.1f} years, Sharpe {sr:.2f}, {ranges}, p = {p:.3f} (plain t-test: {st.mean_test(net)['p']:.3f})"
+            more = f"; a true Sharpe of {sr:.2f} needs about {st.years_needed(sr, alpha=1 - top):.0f} years to show at {pct(top)}" if sr > .05 else ""
+        put("luck", "FAIL" if m["mean"] <= 0 else (lambda c: "OK" if p < 1 - c else "NOT PROVEN"), ("loses money: " if m["mean"] <= 0 else "") + what + (more if m["mean"] > 0 and p >= 1 - top else ""))
     if "luck" not in rows and (net is not None or ids is not None):
         attempt("luck", luck)
 
@@ -199,13 +209,12 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
                 X = X - np.outer(h, [np.cov(X[c], h)[0, 1] / h.var() for c in X])
             rc = bt.reality_check(X, reps=1000)
             pb = bt.pbo(X, blocks=10)["pbo"] if len(X) >= 100 else np.nan
-            bad = rc["p"] > .05 or pb > .5
-            return put("number of tries", "NOT PROVEN" if bad else "WARN" if pb > .2 else "OK",
+            return put("number of tries", lambda c: "NOT PROVEN" if rc["p"] > 1 - c or pb > .5 else "WARN" if pb > .2 else "OK",
                        f"best of {X.shape[1]} variants: p = {rc['p']:.3f} after allowing for all of them; chance the choice is overfitted {pb:.0%}")
         if n_trials == 1:
             return put("number of tries", "STATED", "one rule, tried once")
         d = bt.deflated_sharpe(own if ids is None else tr["pnl"].groupby(ids).sum(), n_trials=n_trials)
-        put("number of tries", "OK" if d["dsr"] > .95 else "NOT PROVEN", f"best of {n_trials} tries: luck alone gives Sharpe {d['luck_sharpe'] * k:.2f}, found {d['sharpe'] * k:.2f}; chance it is real {d['dsr']:.0%}" if ids is None else
+        put("number of tries", lambda c: "OK" if d["dsr"] > c else "NOT PROVEN", f"best of {n_trials} tries: luck alone gives Sharpe {d['luck_sharpe'] * k:.2f}, found {d['sharpe'] * k:.2f}; chance it is real {d['dsr']:.0%}" if ids is None else
             f"best of {n_trials} tries, by event: chance it is real {d['dsr']:.0%}")
     if (trial_returns is not None or n_trials) and (net is not None or ids is not None or trial_returns is not None):
         attempt("number of tries", tries)
@@ -226,13 +235,21 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
         attempt("survivorship", survivors)
 
     # ---------- costs
-    if pnl is not None and cost_bps is not None:
+    if pnl is not None:
         def costs():
             be = bt.breakeven_cost_bps(pnl, None if hold is None else beta * hold)
             if not np.isfinite(be):
                 return put("costs", "OK", "no turnover")
+            if cost_bps is None:
+                return put("costs", "NOT RUN", f"no costs given. Edge is gone at {be:.1f} bp one way: ASK for fees, median and average spread, or measure them (costs-first.md in quant-microstructure)")
+            if cost_bps == 0 and be > 0:
+                return put("costs", "NOT PROVEN", f"costs set to zero; edge is gone at {be:.1f} bp one way. Use the real fee plus slippage")
             put("costs", "FAIL" if be < cost_bps else "WARN" if be < 2 * cost_bps else "OK", f"edge is gone at {be:.1f} bp one way; assumed {cost_bps:g} bp; turnover {pnl['turnover'].mean() * periods_per_year:.0f}x a year")
         attempt("costs", costs)
+    elif tr is not None:
+        m = float(tr["pnl"].mean())
+        put("costs", "FAIL" if m <= 0 else "NOT RUN", ("loses money before any further cost" if m <= 0 else f"the edge is gone when entry and exit together cost {m:.4g} per trade, in the unit of pnl") +
+            ("; cost_bps was NOT used, because a trade list has no turnover: subtract costs from pnl first and say so in stated" if cost_bps is not None else "; ASK for fees, median and average spread, and whether pnl already contains them"))
 
     # ---------- robustness
     if pnl is not None and not returns.reindex(columns=weights.columns).isna().iloc[1:].to_numpy().any():
@@ -258,6 +275,21 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
             u = "events" if ids is not None else "months"
             put("few big winners", "WARN" if c["total"] > 0 and not left > 0 else "OK", f"total {c['total']:+.4g}; without the best 3 {u} {left:+.4g}")
         attempt("few big winners", few)
+    if pnl is not None:
+        def crash():
+            W = weights.fillna(0.0)
+            W = W[W.abs().sum(axis=1) > 0]
+            if W.empty:
+                return put("stress test", "OK", "no positions")
+            now = W.iloc[-1]
+            now = now[now != 0]
+            c = sc.crash_cases(now, returns, move=-.3, equity=1.0)["of_equity"]
+            h = sc.replay(now, returns, days=tuple(d for d in (1, 5, 20) if d < len(returns) // 3), top=1, equity=1.0).sort_values("pnl").iloc[0]
+            curve = (1 + net.clip(lower=-.99)).cumprod()
+            seen, worst = float((curve / curve.cummax().clip(lower=1) - 1).min()), min(c.min(), h.of_equity)
+            put("stress test", "WARN" if worst < -.25 or worst < 2 * seen else "OK",
+                f"last positions in a 30% market fall: {c['as usual']:+.0%} as usual, {c['hedge fails']:+.0%} if hedges fail, {c['squeeze']:+.0%} if shorts jump instead; worst {h.length} periods in the data: {h.of_equity:+.0%}. Deepest fall in the test: {seen:+.0%}")
+        attempt("stress test", crash)
     if param_fn is not None and params:
         def par():
             s = bt.sensitivity(param_fn, params, joint=40)
@@ -273,12 +305,12 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
         attempt("after tuning", after)
     if ids is not None and len(by):
         def groups():
-            out, flag = [], False
+            out, ps = [], []
             for c in ([by] if isinstance(by, str) else by):
                 g = st.group_test(tr["pnl"], tr[c], clusters=ids)
-                flag |= bool(g["p"] < .05)
+                ps.append(g["p"])
                 out.append(f"{c}: p = {g['p']:.3f}")
-            put("groups", "WARN" if flag else "OK", "; ".join(out) + (". Do not keep only the best group: that is a new try" if flag else ". No proven difference, so do not pick the best one"))
+            put("groups", lambda c: "WARN" if min(ps) < 1 - c else "OK", "; ".join(out) + (". Do not keep only the best group: that is a new try" if min(ps) < 1 - levels[0] else ". No proven difference, so do not pick the best one"))
         attempt("groups", groups)
 
     for name, why in stated.items():
@@ -290,20 +322,27 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
             if name == "survivorship" and returns is not None and returns.shape[1] >= 10 and returns.iloc[-5:].notna().any().all():
                 extra = f" (none of the {returns.shape[1]} assets ever stops trading, typical of today's list used backwards)"
             put(name, "NOT RUN", f"needs {need}{extra}")
-    t = pd.DataFrame([(n, *rows[n]) for n in NEEDS], columns=["check", "status", "finding"])
-    of = lambda s: t.loc[t.status == s, "check"].tolist()
-    skipped = [c for c in ESSENTIAL if rows[c][0] in ("NOT RUN", "ERROR")]
-    if of("FAIL"):
-        verdict = "DOES NOT HOLD: " + ", ".join(of("FAIL"))
-    elif of("NOT PROVEN"):
-        verdict = "NOT PROVEN: " + ", ".join(of("NOT PROVEN"))
-    elif skipped:
-        verdict = "NOT CLEARED: no flaw found, but these were not checked: " + ", ".join(skipped)
-    else:
-        verdict = "HOLDS on this data; fills, size and the future are still untested"
+    at = pd.DataFrame({pct(c): [rows[n][0](c) for n in NEEDS] for c in levels}, index=pd.Index(NEEDS, name="check"))
+    differ = {n: "; ".join(f"{c}: {v}" for c, v in at.loc[n].items()) for n in NEEDS if at.loc[n].nunique() > 1}
+    t = pd.DataFrame([(n, at.loc[n].iloc[-1], rows[n][1] + (f" [{differ[n]}]" if n in differ else "")) for n in NEEDS], columns=["check", "status", "finding"])
+
+    def judge(col):
+        of = lambda s: [n for n in NEEDS if col[n] == s]
+        skipped = [c for c in ESSENTIAL if col[c] in ("NOT RUN", "ERROR")]
+        if of("FAIL"):
+            return "DOES NOT HOLD: " + ", ".join(of("FAIL"))
+        if of("NOT PROVEN"):
+            return "NOT PROVEN: " + ", ".join(of("NOT PROVEN"))
+        if skipped:
+            return "NOT CLEARED: no flaw found, but these were not checked: " + ", ".join(skipped)
+        return "HOLDS on this data; fills, size and the future are still untested"
+    verdicts = {c: judge(at[c]) for c in at}
+    verdict = verdicts[pct(top)] if len(set(verdicts.values())) == 1 else " | ".join(f"at {c}: {v}" for c, v in verdicts.items())
     if net is not None and len(net) > 30 and net.std() > 0 and net.mean() / net.std() * k > 4:
         verdict += ". Sharpe above 4: look for the bug before believing it"
-    limits = ["not tested here: real fills and order size, a crash with everything falling together, other markets, other rebalance days"]
+    limits = ["not tested here: real fills, order size and latency (ask, or measure: latency-first.md in quant-microstructure), liquidation and margin, other markets, other rebalance days"]
+    if conf is None:
+        limits.insert(0, "nobody chose the certainty: 95% was used. ASK the user which level or levels they want")
     yrs = len(net) / periods_per_year if net is not None else np.nan
     if yrs < 5:
         limits.append(f"{yrs:.1f} years of data: few kinds of market, so it may not hold in the others")
@@ -313,13 +352,13 @@ def full_review(periods_per_year, net=None, weights=None, returns=None, prices=N
         limits.append("trades that do not overlap in time count as independent, even if one market mood drove them all")
     if n_trials or trial_returns is not None:
         limits.append("the number of tries is taken on trust; forgotten variants make the result look better than it is")
-    return {"verdict": verdict, "table": t, "limits": limits, "not_checked": t.loc[t.status.isin(["NOT RUN", "ERROR"]), ["check", "finding"]]}
+    return {"verdict": verdict, "verdicts": verdicts, "statuses": at, "table": t, "limits": limits, "not_checked": t.loc[t.status.isin(["NOT RUN", "ERROR"]), ["check", "finding"]]}
 
 
 def show(result):
-    """The whole review as text, problems first."""
+    """Print the whole review, problems first. Returns nothing."""
     order = ["FAIL", "NOT PROVEN", "ERROR", "WARN", "NOT RUN", "STATED", "OK"]
     t = result["table"]
     t = t.iloc[np.argsort([order.index(s) for s in t.status], kind="stable")]
-    print("VERDICT:", result["verdict"], *(f"  {s:<10} {c:<18} {f}" for c, s, f in t.itertuples(index=False)),
+    print("CERTAINTY: " + ", ".join(result["verdicts"]), "VERDICT: " + result["verdict"], *(f"  {s:<10} {c:<18} {f}" for c, s, f in t.itertuples(index=False)),
           "LIMITS:", *(f"  - {x}" for x in result["limits"]), sep="\n")
