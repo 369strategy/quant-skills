@@ -34,10 +34,19 @@ Many pairs: `ts.pairs_scan(log_prices)`. 50 names give 1,225 pairs and about 61 
 |---|---|
 | Size positions (no look-ahead) | `ts.ewma_vol(returns, halflife=30, periods_per_year=365)` |
 | Best estimate from candles | `ts.ohlc_vol(df, periods_per_year=365, method="rogers_satchell")` for 24/7 markets, `yang_zhang` for stocks |
-| Forecast, persistence, crash asymmetry | `ts.garch(returns, periods_per_year=365, asymmetric=True)` |
+| **GARCH forecast from today** for the next 10 periods, persistence, crash asymmetry | `ts.garch(returns, periods_per_year=365, horizon=10, asymmetric=True)` |
+| **GARCH forecasts for every past date**, no look-ahead | `ts.garch_forecasts(returns, periods_per_year=365, horizon=10)` |
 | Which forecast is better | `ts.compare_vol_forecasts(realized_var, f1, f2)` |
 
-GARCH parameters fitted on all data are look-ahead when used in a backtest. For regimes use `ts.regime_probabilities(returns)`, which only looks back; smoothed regime charts from ordinary HMM code do not.
+GARCH parameters fitted on all data are look-ahead when used in a backtest: use `garch_forecasts` there. Test it against the simple one before trusting it, both made with past data only:
+
+```python
+g = ts.garch_forecasts(returns, periods_per_year=365)
+e = ts.ewma_vol(returns, halflife=30, periods_per_year=365)
+ts.compare_vol_forecasts(returns ** 2 * 365, g ** 2, e ** 2)      # negative qlike_diff = GARCH better
+```
+
+For regimes use `ts.regime_probabilities(returns)`, which only looks back; smoothed regime charts from ordinary HMM code do not.
 
 Forecasting the level of a series (SARIMAX and friends): quant-forecasting.
 
@@ -62,7 +71,7 @@ End every answer that uses this skill with **Limits**: the one to three rows bel
 | `zscore` | recent mean and spread are the right ones | a "3 sigma" gap may be a new level, and the loss has no limit |
 | `ohlc_vol` | frequent trading, right highs and lows | too low when trading is thin; one bad tick inflates it |
 | `ewma_vol` | tomorrow resembles recent days | late: too low just before a crash, too high after it |
-| `garch` | stable parameters, 1000+ rows, one volatility process | misses jumps and scheduled events; full-sample fit is look-ahead in a backtest |
+| `garch`, `garch_forecasts` | stable parameters, 1000+ rows, one volatility process | misses jumps and scheduled events; full-sample fit is look-ahead in a backtest; with `no_long_run` true a forecast beyond a few days is only today's vol carried forward |
 | `compare_vol_forecasts` | the realised measure is unbiased | a biased proxy picks the wrong winner |
 | `level_shift` | at most one break | several shifts can hide each other; the date is rough |
 | `regime_probabilities` | a fixed number of regimes, normal within each | labels arrive late, and two regimes may just be fat tails |

@@ -217,7 +217,9 @@ def ewma_vol(returns, halflife, periods_per_year):
 
 def garch(returns, periods_per_year, horizon=1, asymmetric=False, dist="t"):
     """GARCH(1,1), or GJR with asymmetric=True. Full-sample fit: fine for describing today,
-    look-ahead if its past volatilities feed a backtest. Wants 1000+ observations."""
+    look-ahead if its past volatilities feed a backtest. Wants 1000+ observations.
+    no_long_run True (shocks fade slower than a tenth of the sample, common in crypto): the level it
+    returns to cannot be estimated, so a forecast for many periods is mostly today's volatility."""
     from arch import arch_model
     from statsmodels.stats.diagnostic import acorr_ljungbox
     r = pd.Series(returns).dropna() * 100
@@ -226,11 +228,32 @@ def garch(returns, periods_per_year, horizon=1, asymmetric=False, dist="t"):
     pers = p["alpha[1]"] + p["beta[1]"] + 0.5 * p.get("gamma[1]", 0.0)
     v = f.forecast(horizon=horizon, reindex=False).variance.iloc[-1].mean()
     k = np.sqrt(periods_per_year) / 100
+    hl = np.log(0.5) / np.log(pers) if pers < 1 else np.inf
+    drift = bool(hl > len(r) / 10)
     lb = acorr_ljungbox(pd.Series(f.std_resid).dropna() ** 2, lags=[10])["lb_pvalue"].iloc[0]
     return {"forecast_vol_ann": float(np.sqrt(v) * k), "persistence": float(pers),
-            "shock_half_life": float(np.log(0.5) / np.log(pers)) if pers < 1 else np.inf,
-            "long_run_vol_ann": float(np.sqrt(p["omega"] / (1 - pers)) * k) if pers < 1 else np.nan,
+            "shock_half_life": float(hl),
+            "no_long_run": drift, "long_run_vol_ann": float(np.sqrt(p["omega"] / (1 - pers)) * k) if not drift else np.nan,
             "leftover_arch_p": float(lb), "converged": f.convergence_flag == 0, "params": p.to_dict()}
+
+
+def garch_forecasts(returns, periods_per_year, horizon=1, asymmetric=False, dist="t", min_train=750, refit_every=20):
+    """Walk-forward GARCH: row t is the annualised vol forecast for t .. t+horizon-1, made with
+    returns up to t-1 only. Safe in a backtest. Parameters refitted every `refit_every` rows."""
+    from arch import arch_model
+    r = pd.Series(returns).dropna() * 100
+    x, out = r.to_numpy(float), np.full(len(r), np.nan)
+    for i in range(min_train, len(x), refit_every):
+        f = arch_model(x[:i], mean="Constant", vol="GARCH", p=1, o=int(asymmetric), q=1, dist=dist).fit(disp="off")
+        mu, w, a, b = (f.params[k] for k in ("mu", "omega", "alpha[1]", "beta[1]"))
+        g = f.params.get("gamma[1]", 0.0)
+        ps, h = min(a + b + g / 2, 0.9999), f.conditional_volatility[-1] ** 2
+        lr, m = w / (1 - ps), (1 - ps ** horizon) / (horizon * (1 - ps))
+        for t in range(i, min(i + refit_every, len(x))):
+            e = x[t - 1] - mu
+            h = w + (a + g * (e < 0)) * e * e + b * h
+            out[t] = lr + (h - lr) * m
+    return pd.Series(np.sqrt(out * periods_per_year) / 100, index=r.index, name="garch_vol")
 
 
 def compare_vol_forecasts(realized_var, forecast_var_1, forecast_var_2, horizon=1):
