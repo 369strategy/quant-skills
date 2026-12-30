@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-distributions-tail
 import dists as dt
 ```
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Fit a distribution
 
 ```python
@@ -38,11 +40,11 @@ A two-part mixture fitted to returns usually only says "fat tails", not "two reg
 
 Reading the shape: 0 = thin tail; 0.2-0.4 = typical for returns; 0.5 or more = variance may not exist; 1 or more = expected shortfall does not exist.
 
-EVT knows only the regime it was fitted on. Exchange failure, a halted stock or an oracle error is not in the sample: add those as scenarios by hand.
+EVT knows only the regime it was fitted on. Exchange failure, a halted stock or an oracle error is not in the sample: add those as scenarios with quant-scenarios.
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
