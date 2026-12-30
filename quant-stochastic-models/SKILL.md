@@ -14,6 +14,8 @@ import stoch as sm
 
 For Ito's lemma, drift correction, Girsanov and HJB with worked trading examples, read `references/stochastic-calculus.md`.
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Pick by question
 
 | Question | Call |
@@ -46,7 +48,7 @@ Write down state, action, reward and transition, put costs and risk penalties in
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
