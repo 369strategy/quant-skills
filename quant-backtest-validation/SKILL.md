@@ -14,6 +14,21 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-backtest-validatio
 import backtest_checks as bt
 ```
 
+## Ask first
+
+Before testing, judging, sizing or recording anything that trades, ask the user in ONE message, with the question tool if there is one (in rounds if it limits the number). Skip what this conversation or the project already answers, and repeat those values back. Offer options and say what each means, but the user decides: never pick an exchange, a recording frequency or a certainty for them. Ask as well for any rule of the strategy that is not defined in numbers ("thin", "a few seconds").
+
+1. **Source**: which exchange, broker or data feed?
+2. **Fees**: maker and taker, which tier? Market or limit orders?
+3. **Spread**: median and average, for these assets at the hours traded?
+4. **Order size** in dollars?
+5. **Latency**: where will it run (this computer, a server, which region), and what are the median and p99 delay from decision to order at the source?
+6. **Data**: may I pull the price, spread and slippage history that source offers? If it has none: do you want a recorder, for that source or another one you name? May I test the delay from the machine that will trade?
+7. **Recording**, only when one is wanted: how often (every change, every second, every minute, any number) and for how long?
+8. **Certainty**: how sure must the result be, one level or several (90%, 95%, 99%, any number)? Ask this every time, also when everything else is known.
+
+Then follow `~/.claude/skills/quant-microstructure/references/costs-first.md`, `~/.claude/skills/quant-microstructure/references/latency-first.md` and `~/.claude/skills/quant-review/references/certainty.md`: how to get the data, how to build the recorder, and what to do without an answer. Never assume zero cost or zero delay, and never present a guess as measured.
+
 ## 0. Reproduce it, then compare with doing nothing
 
 ```python
@@ -74,7 +89,7 @@ For models on overlapping labels: `bt.purged_kfold(label_start, label_end, k=5, 
 
 ```python
 bt.shift_placebo(weights, returns)                     # is the TIMING worth anything, or is it just being long?
-bt.sensitivity(run_fn, base_params, pct=0.2)           # a real edge degrades slowly
+bt.sensitivity(run_fn, base_params, pct=0.2)           # a real edge degrades slowly; costs, delay, edge: tornado in quant-scenarios
 bt.concentration(trade_pnl, events=event_ids)          # result without the best 1, 3, 5; with weights only, use P&L per asset or month
 ```
 
@@ -86,7 +101,7 @@ First line: believable, not believable, or cannot be told from this data. Then a
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
