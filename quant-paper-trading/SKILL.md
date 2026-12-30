@@ -14,6 +14,21 @@ A paper test answers three questions: does the code do what the backtest did, ar
 3. **Paper** live. `reconcile` against replay daily.
 4. **Real money** only when the user says so in plain words. This skill has no keys, signing or order sending, and must not gain any.
 
+## Ask first
+
+Before testing, judging, sizing or recording anything that trades, ask the user in ONE message, with the question tool if there is one (in rounds if it limits the number). Skip what this conversation or the project already answers, and repeat those values back. Offer options and say what each means, but the user decides: never pick an exchange, a recording frequency or a certainty for them. Ask as well for any rule of the strategy that is not defined in numbers ("thin", "a few seconds").
+
+1. **Source**: which exchange, broker or data feed?
+2. **Fees**: maker and taker, which tier? Market or limit orders?
+3. **Spread**: median and average, for these assets at the hours traded?
+4. **Order size** in dollars?
+5. **Latency**: where will it run (this computer, a server, which region), and what are the median and p99 delay from decision to order at the source?
+6. **Data**: may I pull the price, spread and slippage history that source offers? If it has none: do you want a recorder, for that source or another one you name? May I test the delay from the machine that will trade?
+7. **Recording**, only when one is wanted: how often (every change, every second, every minute, any number) and for how long?
+8. **Certainty**: how sure must the result be, one level or several (90%, 95%, 99%, any number)? Ask this every time, also when everything else is known.
+
+Then follow `~/.claude/skills/quant-microstructure/references/costs-first.md`, `~/.claude/skills/quant-microstructure/references/latency-first.md` and `~/.claude/skills/quant-review/references/certainty.md`: how to get the data, how to build the recorder, and what to do without an answer. Never assume zero cost or zero delay, and never present a guess as measured.
+
 ## Build
 
 Copy `scripts/paper_core.py` (standard library only) into the project and start from `assets/example_bot.py`. Read its docstrings for the event format.
@@ -35,7 +50,7 @@ What it already takes care of, so do not rewrite it:
 
 You still write: the feed adapter with reconnect (send a `tick` event every second or so while it is quiet, so the live process also reacts and saves), funding events at the venue's real interval, USD rates for USDC/USDT, and the strategy.
 
-State these choices, because they move the result: latency is one way and counts for the order and again for the cancel; requote by cancel-wait-place (one order per side) or replace at once (can fill twice); react to quotes only, or also right after a trade (re-quoting at once after being hit puts you in front of the jump: in one trial it doubled the loss); `max_age` from `feed_health` on the quote times, not from a habit.
+Latency: measure it first and pass the list of delays, `SimVenue(latency=[0.12, 0.15, 0.9])`; a single average hides the slow moments. State these choices, because they move the result: latency is one way and counts for the order and again for the cancel; requote by cancel-wait-place (one order per side) or replace at once (can fill twice); react to quotes only, or also right after a trade (re-quoting at once after being hit puts you in front of the jump: in one trial it doubled the loss); `max_age` from `feed_health` on the quote times, not from a habit.
 
 Before starting, write down in the project: rules, parameters, start date, how long, what counts as pass and fail. Later changes start a new test.
 
@@ -82,12 +97,12 @@ Paper is optimistic: no own impact, no rejected orders, no outages at the worst 
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
 | Any paper result | your orders do not move the market | too good, more so with size and in thin books |
-| `SimVenue` | displayed size is the queue; fixed latency; no rejects by rate limit | hidden orders, slow moments and outages are missing: real fills are worse |
+| `SimVenue` | displayed size is the queue; latency as given, not worse in busy moments; no rejects by rate limit | hidden orders, slow moments and outages are missing: real fills are worse |
 | `Engine`, `Store` | the strategy keeps all it remembers in `state` | otherwise a restart changes behaviour unseen |
 | `Ledger` | mid is the fair value; your USD rates and funding are right | the edge part is flattered by a stale mid; no margin or liquidation |
 | `check_events`, `feed_health` | a look at one recording | a clean feed today says nothing about the next busy hour |

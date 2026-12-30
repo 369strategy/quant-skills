@@ -13,6 +13,7 @@ Events are dicts in RECEIVE-time order (the clock a real bot has), ts in seconds
 """
 import json
 import math
+import random
 import sqlite3
 
 
@@ -84,15 +85,22 @@ class SimVenue:
     quote crosses it. Taker orders get the quote in force on ARRIVAL, up to its size. An order that
     arrives when the quote is older than max_age is rejected; one already resting can still be hit
     by a trade, as in reality. latency is ONE WAY and applies to each order and each cancel, so
-    cancel-then-replace costs it twice. max_age: leave None, the Engine sets it.
+    cancel-then-replace costs it twice. Give one number, or a list of measured delays: each order and
+    cancel then draws one of them (by order number, so a replay gives the same fills).
+    max_age: leave None, the Engine sets it.
     Unmodelled: hidden size, your own impact, cancel priority."""
 
     def __init__(self, latency=0.2, maker_bp=0.0, taker_bp=5.0, max_age=None):
         self.latency, self.maker_bp, self.taker_bp, self.max_age = latency, maker_bp, taker_bp, max_age
         self.book, self.orders, self.log, self.next_id, self.now = {}, {}, [], 1, -math.inf
 
+    def _delay(self, k):
+        if isinstance(self.latency, (int, float)):
+            return self.latency
+        return float(self.latency[random.Random(k).randrange(len(self.latency))])
+
     def _new(self, **o):
-        o.update(id=self.next_id, state="pending", left=o["qty"], active=o["sent"] + self.latency, cancel_at=None, queue=None)
+        o.update(id=self.next_id, state="pending", left=o["qty"], active=o["sent"] + self._delay(2 * self.next_id), cancel_at=None, queue=None)
         if o["qty"] <= 0:
             raise ValueError("qty must be positive")
         self.orders[self.next_id] = o
@@ -111,7 +119,7 @@ class SimVenue:
         """why ("price moved", "inventory", "stale") is stored with the order: always give it."""
         o = self.orders.get(oid)
         if o and o["cancel_at"] is None:
-            o["cancel_at"], o["cancel_why"] = ts + self.latency, why
+            o["cancel_at"], o["cancel_why"] = max(ts + self._delay(2 * oid + 1), o["active"]), why
 
     def open(self, sym=None):
         return [o for o in self.orders.values() if sym in (None, o["sym"])]
