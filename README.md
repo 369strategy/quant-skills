@@ -1,6 +1,6 @@
 # quant-skills
 
-14 skills for [Claude Code](https://claude.com/claude-code) that make it run proper statistical tests and bias checks on trading strategies, backtests and market data.
+15 skills for [Claude Code](https://claude.com/claude-code) that make it run proper statistical tests and bias checks on trading strategies, backtests and market data.
 
 They contain no trading signals, read no keys and place no orders.
 
@@ -21,6 +21,8 @@ The last command copies the skills to `~/.claude/skills`. It replaces folders th
 
 Ask normally ("analyse this backtest", "is this edge real or luck?"), or type `/quant-review` to be sure the checks run.
 
+It asks first: which exchange, broker or data feed you use, your fees, median and average spread, order size and latency, and how sure the result should be (one level or several, such as 90% and 99%). If the source has no history, it offers to build a recorder for it, at the frequency you want. No exchange is built in, and no keys are needed.
+
 It can check more if you give it: trades or returns, prices and positions, real trading costs, how many versions you tried, and the historical list of assets including delisted ones. Whatever it could not check is listed as NOT RUN.
 
 ## Skills
@@ -37,6 +39,7 @@ It can check more if you give it: trades or returns, prices and positions, real 
 | `quant-distributions-tails` | Distribution fitting, mixtures, extreme values |
 | `quant-stochastic-models` | Brownian motion, Poisson, Hawkes, Markov, stochastic control |
 | `quant-options` | Black-Scholes, American, touch and barrier options, smiles, Heston and jumps, strategies, stress grids, volatility premium |
+| `quant-scenarios` | What if: crashes, past-crash replay, liquidation risk, best/normal/worst cases, which input matters most |
 | `quant-bet-sizing` | Kelly and safer versions, drawdown |
 | `quant-microstructure` | Spreads, markouts, order flow, Kyle, Glosten-Milgrom, Roll |
 | `quant-market-making` | Avellaneda-Stoikov, Almgren-Chriss, Obizhaeva-Wang, new-venue checklist |
