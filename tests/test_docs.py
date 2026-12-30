@@ -75,3 +75,17 @@ def test_no_exchange_is_built_in():
     for script in ("record_book.py", "record_quotes.py"):
         x = (ROOT / "quant-microstructure/scripts" / script).read_text(encoding="utf-8")
         for a in ("--every", "--minutes", "--source"): assert re.search(rf'"{a}"[^\n]*required=True', x), (script, a)
+
+def test_readme_matches_the_code():
+    t = (ROOT / "README.md").read_text(encoding="utf-8"); parts = re.split(r"^#### ", t, flags=re.M)[1:]; seen = set()
+    for p in parts:
+        d = re.match(r"\[(quant-[\w-]+)\]\((quant-[\w-]+)/\)", p); assert d and d[1] == d[2], p[:60]; seen.add(d[1]); p = re.split(r"^##+ ", p, flags=re.M)[0]
+        code = "\n".join(f.read_text(encoding="utf-8") for f in (ROOT / d[1]).glob("scripts/*.py"))
+        for row in re.findall(r"^\| (`.+?) \|", p, re.M):
+            for f in re.findall(r"`(\w+)`", row): assert re.search(rf"^(def|class) {f}\b", code, re.M), (d[1], f)
+    assert seen == {d.name for d in SK} and f"{len(SK)} skills" in t
+    for l in re.findall(r"\]\(([^)#]+)\)", t): assert l.startswith("https://") or (ROOT / l).exists(), l
+    anchors = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.+)$", t, re.M)}
+    for a in re.findall(r"\]\(#([^)]+)\)", t): assert a in anchors, a
+    import review; table = t[t.index("## How a review works"):t.index("**The verdict**")]
+    assert set(re.findall(r"^\| ([a-z][\w \-]+?) \|", table, re.M)) == set(review.NEEDS) and f"up to {len(review.NEEDS)} checks" in table
