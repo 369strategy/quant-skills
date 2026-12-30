@@ -103,7 +103,7 @@ def mean_test(x, clusters=None, serial=False, horizon=1, null=0.0, conf=0.95, n_
     return out
 
 
-def diff_test(a, b, clusters_a=None, clusters_b=None):
+def diff_test(a, b, clusters_a=None, clusters_b=None, conf=0.95):
     """mean(a) - mean(b). Clusters may be shared across groups (same crash in both)."""
     y = np.r_[np.asarray(a, float), np.asarray(b, float)]
     d = np.r_[np.ones(len(a)), np.zeros(len(b))]
@@ -111,7 +111,7 @@ def diff_test(a, b, clusters_a=None, clusters_b=None):
         raise ValueError("give clusters for both groups or neither")
     if clusters_a is None:
         r = stats.ttest_ind(_clean(a), _clean(b), equal_var=False)
-        return {"diff": np.nanmean(a) - np.nanmean(b), "ci": tuple(map(float, r.confidence_interval())), "t": r.statistic,
+        return {"diff": np.nanmean(a) - np.nanmean(b), "ci": tuple(map(float, r.confidence_interval(conf))), "t": r.statistic,
                 "p": r.pvalue, "df": r.df, "method": "Welch"}
     y, d, c = _clean(y, d, np.r_[np.asarray(clusters_a, object), np.asarray(clusters_b, object)])
     X = np.c_[np.ones(len(y)), d.astype(float)]
@@ -125,7 +125,7 @@ def diff_test(a, b, clusters_a=None, clusters_b=None):
     n = len(y)
     V = XtX @ (S.T @ S) @ XtX * G / (G - 1) * (n - 1) / (n - 2)
     t = beta[1] / np.sqrt(V[1, 1])
-    h = stats.t.ppf(.975, G - 1) * np.sqrt(V[1, 1])
+    h = stats.t.ppf(.5 + conf / 2, G - 1) * np.sqrt(V[1, 1])
     return {"diff": beta[1], "ci": (float(beta[1] - h), float(beta[1] + h)), "t": t, "p": 2 * stats.t.sf(abs(t), G - 1), "df": int(G - 1),
             "method": "cluster", "n_clusters": int(G)}
 

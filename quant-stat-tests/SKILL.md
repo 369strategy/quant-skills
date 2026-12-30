@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/quant-stat-tests/scripts
 import stat_tests as st
 ```
 
+**Certainty: always ask.** Before any test, range or verdict, ask the user how sure it must be: one level or several (90%, 95%, 99%, any number). Pass their levels on and report each: `~/.claude/skills/quant-review/references/certainty.md`.
+
 ## Steps
 
 1. **State the claim** in one sentence with its unit: mean P&L per trade, annual Sharpe, difference between A and B.
@@ -60,7 +62,7 @@ Do not argue about it, measure it. Remove the effect from the user's own data, k
 
 ```python
 f = st.false_positive_rate(lambda x, ids: my_test(x, ids), pnl, clusters=ids)
-f["false_positive_rate"], f["fit_for_purpose"]        # should be near 0.05
+f["false_positive_rate"], f["fit_for_purpose"]        # should be near 0.05, or pass alpha=1 - the certainty chosen
 ```
 
 A plain t-test on clustered trades often gives 25-30% false alarms instead of 5%.
@@ -71,11 +73,11 @@ A plain t-test on clustered trades often gives 25-30% false alarms instead of 5%
 
 ## Report
 
-Effect with its interval, number of independent events (not just trades), test used and why, number of things tried. p = 0.04 after 20 variants is nothing.
+Effect with its interval at each certainty the user chose, number of independent events (not just trades), test used and why, number of things tried. p = 0.04 after 20 variants is nothing.
 
 ## Limits: warn about these
 
-End every answer that uses this skill with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
+End every answer that gives a result with **Limits**: the one to three rows below that matter most for this data, in plain words, saying which way the result would be wrong. When the data clearly breaks a row, say so before the result, not after it. Leave out rows that do not apply.
 
 | Method | Assumes or ignores | So the result |
 |---|---|---|
